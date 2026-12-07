@@ -54,6 +54,10 @@
   .kind.on[data-k="SMT"]  { background: var(--smt); border-color: var(--smt); color: #fff; }
 
   .search { position: relative; }
+  .searchrow { display: flex; gap: 8px; }
+  .searchrow input { flex: 1; min-width: 0; }
+  .kbd { flex: 0 0 64px; border: 1px solid var(--line); background: #edf2f7; border-radius: 10px;
+    font-size: 15px; font-weight: 700; color: var(--sub); font-family: inherit; }
   .sugg { list-style: none; margin: 6px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 10px;
     max-height: 300px; overflow-y: auto; background: #fff; }
   .sugg li { padding: 10px 12px; border-top: 1px solid #edf0f4; }
@@ -112,6 +116,19 @@
   .hist li.deleted .t1, .hist li.deleted .n { text-decoration: line-through; }
   .badge.gone { background: #edf2f7; color: var(--sub); }
   .ver { text-align: center; color: #a0aec0; font-size: 12px; padding: 4px 0 8px; }
+  .btn.add { background: #fff; color: var(--navy); border: 2px solid var(--navy); }
+  .btn.add:active { background: #ebf4ff; }
+  .cart { list-style: none; margin: 0; padding: 0; }
+  .cart li { display: flex; align-items: center; gap: 8px; border-top: 1px solid #edf0f4; padding: 9px 0; }
+  .cart li:first-child { border-top: 0; }
+  .cart .main { flex: 1; min-width: 0; }
+  .cart .t1 { font-weight: 700; font-size: 14px; word-break: break-all; line-height: 1.35; }
+  .cart .t2 { font-size: 12px; color: var(--sub); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cart input { width: 70px; padding: 8px 6px; font-size: 17px; font-weight: 700; text-align: right; }
+  .cart input.bad { width: 52px; color: var(--err); }
+  .cart input.miss { border-color: var(--err); background: #fff5f5; }
+  .cart .x { border: 0; background: transparent; color: #a0aec0; font-size: 20px; padding: 4px 2px 4px 4px; }
+  .cart .lbl { font-size: 11px; color: var(--sub); text-align: center; margin-bottom: 2px; }
   .hidden { display: none !important; }
   .hint { font-size: 13px; color: var(--sub); margin-top: 6px; }
 </style>
@@ -168,7 +185,11 @@
 
       <label class="f req" for="fSearch">품목코드</label>
       <div class="search" id="searchBox">
-        <input id="fSearch" inputmode="search" autocomplete="off" placeholder="구분을 먼저 선택하세요">
+        <div class="searchrow">
+          <input id="fSearch" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocorrect="off"
+                 autocapitalize="off" spellcheck="false" placeholder="구분을 먼저 선택하세요">
+          <button type="button" class="kbd" id="btnKbd" aria-label="키패드 전환">ABC</button>
+        </div>
         <ul class="sugg hidden" id="suggList"></ul>
         <div class="hint" id="searchHint"></div>
       </div>
@@ -179,9 +200,6 @@
         </div>
         <div class="meta" id="pickedMeta"></div>
       </div>
-
-      <label class="f" for="fWo">W/O 번호</label>
-      <input id="fWo" autocomplete="off" placeholder="선택 입력">
 
       <div class="row2">
         <div>
@@ -195,11 +213,21 @@
       </div>
       <div class="good">양품 <b id="goodQty">0</b> 개</div>
 
+      <label class="f" for="fWo">W/O 번호</label>
+      <input id="fWo" autocomplete="off" placeholder="선택 입력">
+
       <label class="f" for="fNote">비고</label>
       <textarea id="fNote" placeholder="특이사항 (선택)"></textarea>
 
-      <button class="btn" id="btnSubmit">전송</button>
+      <button class="btn add" id="btnSubmit">＋ 목록에 추가</button>
       <button class="btn danger hidden" id="btnDelete">이 입력 건 삭제</button>
+    </section>
+
+    <section class="card" id="cartCard">
+      <h2>전송할 목록 <small id="cartSum"></small></h2>
+      <ul class="cart" id="cartList"></ul>
+      <button class="btn" id="btnSendAll" disabled>전체 전송</button>
+      <button class="btn ghost hidden" id="btnClearCart">목록 비우기</button>
     </section>
 
     <section class="card">
@@ -220,8 +248,8 @@
   var CFG = window.APP_CONFIG || {};
   var URL_ = (CFG.SCRIPT_URL || '').trim();
   var DEMO = !URL_;
-  var K = { user: 'wr_user', hist: 'wr_hist', master: 'wr_master', kind: 'wr_kind', step: 'wr_step' };
-  var APP_VERSION = 'v6.1';            // 화면 수정 시 sw.js 의 CACHE 버전과 함께 올리세요
+  var K = { user: 'wr_user', hist: 'wr_hist', master: 'wr_master', kind: 'wr_kind', step: 'wr_step', cart: 'wr_cart' };
+  var APP_VERSION = 'v7';            // 화면 수정 시 sw.js 의 CACHE 버전과 함께 올리세요
   var KEEP_DAYS = 14;
   var MAX_SUGG = 40;
 
@@ -361,6 +389,22 @@
   var kind = load(K.kind, '');
   var step = load(K.step, '수삽');
   var picked = null;
+  var textKbd = false;                 // 기본은 숫자 키패드, ABC 버튼으로 문자 키패드 전환
+
+  function setKbd(text) {
+    textKbd = text;
+    var inp = $('fSearch');
+    if (text) { inp.setAttribute('inputmode', 'text'); inp.removeAttribute('pattern'); }
+    else { inp.setAttribute('inputmode', 'numeric'); inp.setAttribute('pattern', '[0-9]*'); }
+    $('btnKbd').textContent = text ? '123' : 'ABC';
+    renderKind();
+  }
+  $('btnKbd').addEventListener('click', function () {
+    setKbd(!textKbd);
+    var inp = $('fSearch');
+    inp.blur();                        // 아이폰에서 키패드 종류를 바로 바꾸기 위해 다시 포커스
+    setTimeout(function () { inp.focus(); }, 50);
+  });
 
   function curStep() { return kind === 'SMT' ? 'SMT' : step; }
   function renderStep() {
@@ -377,9 +421,9 @@
     Array.prototype.forEach.call(document.querySelectorAll('.kind'), function (b) {
       b.classList.toggle('on', b.getAttribute('data-k') === kind);
     });
-    $('fSearch').placeholder = kind === 'SMT' ? '코드 끝자리 입력 (예: 5832)'
-                             : kind === '수삽' ? '코드 끝자리 또는 모델 (예: 5832, G100)'
-                             : '구분을 먼저 선택하세요';
+    $('fSearch').placeholder = !kind ? '구분을 먼저 선택하세요'
+                             : textKbd ? '모델·규격 검색 (예: G100 040)'
+                             : '코드 숫자 입력 (예: 5832)';
     renderStep();
   }
   Array.prototype.forEach.call(document.querySelectorAll('.kind'), function (b) {
@@ -464,6 +508,7 @@
   }
   function clearPick() {
     picked = null;
+    if (textKbd) setKbd(false);
     $('pickedBox').classList.add('hidden');
     $('searchBox').classList.remove('hidden');
     $('fSearch').value = '';
@@ -519,30 +564,64 @@
   }
 
   // ---------- 전송 ----------
+  var OLD_SERVER = '서버가 구버전입니다(배포를 새 버전으로 갱신 필요)';
+  var BATCH = 50;
   var syncing = false;
+
+  function markResult(h, op, res) {
+    if (res.ok) {
+      h.status = 'sent'; h.error = '';
+      if (op === 'add') h.synced = true;
+      if (op === 'update') h.edited = true;
+      if (op === 'delete') h.deleted = true;
+    } else { h.status = 'error'; h.error = res.error || '저장 실패'; }
+  }
+  function markFail(list, e) {
+    list.forEach(function (h) {
+      if (e && e.server) { h.status = 'error'; h.error = '서버 응답 오류'; }
+      else h.status = 'pending';                                   // 통신 실패는 나중에 다시 시도
+    });
+  }
+
   function syncPending() {
     if (DEMO || syncing || !user || !navigator.onLine) return Promise.resolve();
     var queue = hist.filter(function (h) { return h.status === 'pending' || h.status === 'error'; });
     if (!queue.length) return Promise.resolve();
     syncing = true;
+    var adds = queue.filter(function (h) { return (h.op || 'add') === 'add'; });
+    var others = queue.filter(function (h) { return (h.op || 'add') !== 'add'; });
     var chain = Promise.resolve();
-    queue.forEach(function (h) {
+
+    // 신규 입력은 여러 건을 한 번에 저장
+    for (var i = 0; i < adds.length; i += BATCH) {
+      (function (chunk) {
+        chain = chain.then(function () {
+          return apiPost({ code: user.code, action: 'batch', appVer: APP_VERSION,
+                           records: chunk.map(function (h) { return h.record; }) })
+            .then(function (res) {
+              if (res.ok && !res.results) res = { ok: false, error: OLD_SERVER };
+              if (!res.ok) { chunk.forEach(function (h) { markResult(h, 'add', res); }); return; }
+              var byId = {};
+              res.results.forEach(function (x) { byId[x.id] = x; });
+              chunk.forEach(function (h) { markResult(h, 'add', byId[h.record.id] || { ok: false, error: '응답 누락' }); });
+            })
+            .catch(function (e) { markFail(chunk, e); })
+            .then(function () { save(K.hist, hist); renderHistory(); });
+        });
+      })(adds.slice(i, i + BATCH));
+    }
+
+    // 수정·삭제는 한 건씩
+    others.forEach(function (h) {
       chain = chain.then(function () {
-        var op = h.op || 'add';
+        var op = h.op;
         return apiPost({ code: user.code, action: op, appVer: APP_VERSION, record: h.record }).then(function (res) {
           // 구버전 서버는 수정·삭제 요청을 '중복 입력'으로 처리하므로 실제 반영 여부를 확인
-          if (res.ok && op === 'update' && !res.updated) res = { ok: false, error: '서버가 구버전입니다(배포를 새 버전으로 갱신 필요)' };
-          if (res.ok && op === 'delete' && !res.deleted) res = { ok: false, error: '서버가 구버전입니다(배포를 새 버전으로 갱신 필요)' };
-          if (res.ok) {
-            h.status = 'sent'; h.error = '';
-            if (op === 'add') h.synced = true;
-            if (op === 'update') h.edited = true;
-            if (op === 'delete') h.deleted = true;
-          } else { h.status = 'error'; h.error = res.error || '저장 실패'; }
-        }).catch(function (e) {
-          if (e && e.server) { h.status = 'error'; h.error = '서버 응답 오류'; }
-          else h.status = 'pending';                               // 통신 실패는 나중에 다시 시도
-        }).then(function () { save(K.hist, hist); renderHistory(); });
+          if (res.ok && op === 'update' && !res.updated) res = { ok: false, error: OLD_SERVER };
+          if (res.ok && op === 'delete' && !res.deleted) res = { ok: false, error: OLD_SERVER };
+          markResult(h, op, res);
+        }).catch(function (e) { markFail([h], e); })
+          .then(function () { save(K.hist, hist); renderHistory(); });
       });
     });
     return chain.then(function () { syncing = false; }, function () { syncing = false; });
@@ -618,6 +697,8 @@
     $('editBar').classList.remove('hidden');
     $('btnDelete').classList.remove('hidden');
     $('btnSubmit').textContent = '수정 저장';
+    $('btnSubmit').classList.remove('add');
+    $('cartCard').classList.add('hidden');
     renderHistory();
     window.scrollTo(0, 0);
   }
@@ -626,7 +707,9 @@
     editing = null;
     $('editBar').classList.add('hidden');
     $('btnDelete').classList.add('hidden');
-    $('btnSubmit').textContent = '전송';
+    $('btnSubmit').textContent = '＋ 목록에 추가';
+    $('btnSubmit').classList.add('add');
+    $('cartCard').classList.remove('hidden');
     resetForm();
     renderHistory();
   }
@@ -648,6 +731,104 @@
     afterSend(h, '삭제 완료');
   });
 
+  // ---------- 전송할 목록 ----------
+  var cart = load(K.cart, []);
+
+  function renderCart() {
+    var ul = $('cartList');
+    ul.textContent = '';
+    if (!cart.length) ul.appendChild(el('li', 'empty', '위에서 품목과 수량을 입력하고 [＋ 목록에 추가]를 누르세요.'));
+    var sumQ = 0, sumD = 0;
+    cart.forEach(function (it, i) {
+      var li = el('li');
+      var main = el('div', 'main');
+      var t1 = el('div', 't1');
+      t1.appendChild(el('span', 'tag ' + it.kind, it.step));
+      t1.appendChild(document.createTextNode(it.itemCode));
+      main.appendChild(t1);
+      main.appendChild(el('div', 't2', it.date.slice(5) + (it.wo ? ' · ' + it.wo : '') + (it.note ? ' · ' + it.note : '')));
+      li.appendChild(main);
+
+      var q = qtyBox('생산', it.qty, function (v) { it.qty = v; });
+      var d = qtyBox('불량', it.defect || null, function (v) { it.defect = v || 0; });
+      d.querySelector('input').classList.add('bad');
+      if (it.qty === null) q.querySelector('input').classList.add('miss');
+      li.appendChild(q); li.appendChild(d);
+
+      var x = el('button', 'x', '✕');
+      x.type = 'button';
+      x.setAttribute('aria-label', '목록에서 빼기');
+      x.addEventListener('click', function () { cart.splice(i, 1); save(K.cart, cart); renderCart(); });
+      li.appendChild(x);
+      ul.appendChild(li);
+      sumQ += it.qty || 0; sumD += it.defect || 0;
+    });
+    $('cartSum').textContent = cart.length ? cart.length + '건 · 생산 ' + fmt(sumQ) + (sumD ? ' · 불량 ' + fmt(sumD) : '') : '';
+    $('btnSendAll').disabled = !cart.length;
+    $('btnSendAll').textContent = cart.length ? '전체 전송 (' + cart.length + '건)' : '전체 전송';
+    $('btnClearCart').classList.toggle('hidden', !cart.length);
+  }
+
+  function qtyBox(label, val, onChange) {
+    var wrap = el('div');
+    wrap.appendChild(el('div', 'lbl', label));
+    var inp = el('input');
+    inp.setAttribute('inputmode', 'numeric'); inp.setAttribute('pattern', '[0-9]*');
+    inp.value = val === null || val === undefined ? '' : String(val);
+    inp.placeholder = '0';
+    inp.addEventListener('input', function () {
+      var v = this.value.replace(/[^0-9]/g, '');
+      if (v !== this.value) this.value = v;
+      onChange(toInt(v));
+      this.classList.remove('miss');
+      save(K.cart, cart);
+      updateCartSum();
+    });
+    wrap.appendChild(inp);
+    return wrap;
+  }
+  function updateCartSum() {
+    var q = 0, d = 0;
+    cart.forEach(function (it) { q += it.qty || 0; d += it.defect || 0; });
+    $('cartSum').textContent = cart.length + '건 · 생산 ' + fmt(q) + (d ? ' · 불량 ' + fmt(d) : '');
+  }
+
+  $('btnClearCart').addEventListener('click', function () {
+    if (!window.confirm('전송할 목록 ' + cart.length + '건을 모두 지울까요?')) return;
+    cart = []; save(K.cart, cart); renderCart();
+  });
+
+  $('btnSendAll').addEventListener('click', function () {
+    if (!cart.length) return;
+    for (var i = 0; i < cart.length; i++) {
+      var it = cart[i];
+      if (it.qty === null || it.qty === undefined) { renderCart(); return toast((i + 1) + '번째 품목의 생산수량을 입력하세요.'); }
+      if ((it.defect || 0) > it.qty) return toast((i + 1) + '번째 품목: 불량수량이 생산수량보다 많습니다.');
+    }
+    var now = Date.now(), time = nowTime();
+    var entries = cart.map(function (it, i) {
+      var rec = { id: it.id, date: it.date, worker: user.name, kind: it.kind, step: it.step, itemCode: it.itemCode,
+                  wo: it.wo, qty: it.qty, defect: it.defect || 0, note: it.note };
+      return { record: rec, ts: now + i, time: time, status: DEMO ? 'local' : 'pending', error: '', op: 'add', synced: false };
+    });
+    entries.forEach(function (e) { hist.push(e); });
+    save(K.hist, hist);
+    cart = []; save(K.cart, cart);
+    renderCart(); renderHistory();
+
+    if (DEMO) return toast('시험 모드: ' + entries.length + '건을 폰에 저장했습니다.');
+    if (!navigator.onLine) return toast('통신이 끊겨 ' + entries.length + '건을 폰에 보관했습니다. 연결되면 자동 전송됩니다.');
+    toast(entries.length + '건 전송 중…');
+    syncPending().then(function () {
+      var ok = entries.filter(function (e) { return e.status === 'sent'; }).length;
+      var bad = entries.filter(function (e) { return e.status === 'error'; }).length;
+      if (ok === entries.length) toast(ok + '건 전송 완료');
+      else if (bad) toast(ok + '건 완료, ' + bad + '건 오류 — 아래 입력 내역을 확인하세요.');
+      else toast('전송 대기 중입니다. 연결되면 자동 전송됩니다.');
+    });
+  });
+
+  // [＋ 목록에 추가] / 수정 모드에서는 [수정 저장]
   $('btnSubmit').addEventListener('click', function () {
     var f = readForm();
     if (!f) return;
@@ -665,15 +846,14 @@
       return afterSend(h, '수정 완료');
     }
 
-    f.id = newId(); f.worker = user.name;
-    var entry = { record: f, ts: Date.now(), time: nowTime(), status: DEMO ? 'local' : 'pending',
-                  error: '', op: 'add', synced: false };
-    hist.push(entry);
-    save(K.hist, hist);
-    resetForm();                                      // 구분·날짜는 유지
-    renderHistory();
-    window.scrollTo(0, 0);
-    afterSend(entry, '전송 완료');
+    var dup = cart.some(function (it) { return it.itemCode === f.itemCode && it.step === f.step && it.date === f.date; });
+    f.id = newId();
+    cart.push(f);
+    save(K.cart, cart);
+    resetForm();                                      // 구분·공정·날짜는 유지
+    renderCart();
+    toast(dup ? '같은 품목이 이미 목록에 있습니다 (추가됨)' : '목록에 추가 (' + cart.length + '건)');
+    $('fSearch').focus();                             // 바로 다음 품목 입력
   });
 
   // ---------- 통신 상태 ----------
@@ -694,6 +874,7 @@
   pruneHistory();
   renderKind();
   renderHistory();
+  renderCart();
   updateNet();
   if (user) { showForm(); refreshMaster(false); syncPending(); } else { showSetup(false); }
 
