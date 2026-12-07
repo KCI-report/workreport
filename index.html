@@ -134,6 +134,10 @@
   .cart input.miss { border-color: var(--err); background: #fff5f5; }
   .cart .x { border: 0; background: transparent; color: #a0aec0; font-size: 20px; padding: 4px 2px 4px 4px; }
   .cart .lbl { font-size: 11px; color: var(--sub); text-align: center; margin-bottom: 2px; }
+  .loginmsg { background: #fff5f5; border: 1px solid #feb2b2; color: var(--err); border-radius: 10px;
+    padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
+  .loginmsg.wait { background: #fffaf0; border-color: #f6ad55; color: #7b341e; }
+  .kinds.one { grid-template-columns: 1fr; }
   .hidden { display: none !important; }
   .hint { font-size: 13px; color: var(--sub); margin-top: 6px; }
 </style>
@@ -154,15 +158,18 @@
 
   <!-- 사용자 설정 -->
   <section class="card hidden" id="setupView">
-    <h2>사용자 설정</h2>
-    <label class="f first req" for="setName">작업자 이름</label>
+    <h2 id="setupTitle">작업자 로그인</h2>
+    <div class="loginmsg hidden" id="loginMsg"></div>
+    <div class="hint" id="whoInfo"></div>
+    <label class="f first req" for="setName">이름</label>
     <input id="setName" autocomplete="name" placeholder="예: 홍길동">
-    <label class="f req" for="setCode">사내 입력 코드</label>
-    <input id="setCode" inputmode="numeric" placeholder="관리자에게 받은 코드">
-    <div class="hint">한 번 저장하면 다음부터는 자동으로 입력됩니다.</div>
-    <button class="btn" id="btnSaveSetup">저장</button>
+    <label class="f req" for="setEmp">사원번호</label>
+    <input id="setEmp" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="본인 사원번호">
+    <div class="hint">처음 로그인하면 사용 신청이 접수되고, 관리자가 허용하면 바로 사용할 수 있습니다. 한 번 로그인하면 다음부터는 자동으로 로그인됩니다.</div>
+    <button class="btn" id="btnSaveSetup">로그인</button>
     <button class="btn ghost hidden" id="btnReloadMaster">품목 목록 다시 받기</button>
-    <button class="btn ghost hidden" id="btnCancelSetup">취소</button>
+    <button class="btn ghost hidden" id="btnLogout">로그아웃 (다른 작업자로 변경)</button>
+    <button class="btn ghost hidden" id="btnCancelSetup">닫기</button>
     <div class="hint" id="masterInfo"></div>
     <div class="hint" id="verInfo"></div>
   </section>
@@ -237,7 +244,8 @@
     </section>
 
     <section class="card">
-      <h2>최근 입력 내역 <small id="pendingInfo"></small></h2>
+      <h2>내 입력 기록 <small id="pendingInfo"></small></h2>
+      <div class="hint" style="margin:-4px 0 8px">본인이 입력한 최근 14일 기록만 표시됩니다.</div>
       <ul class="hist" id="histList"></ul>
     </section>
   </div>
@@ -255,7 +263,7 @@
   var URL_ = (CFG.SCRIPT_URL || '').trim();
   var DEMO = !URL_;
   var K = { user: 'wr_user', hist: 'wr_hist', master: 'wr_master', kind: 'wr_kind', step: 'wr_step', cart: 'wr_cart' };
-  var APP_VERSION = 'v7.1';            // 화면 수정 시 sw.js 의 CACHE 버전과 함께 올리세요
+  var APP_VERSION = 'v10';            // 화면 수정 시 sw.js 의 CACHE 버전과 함께 올리세요
   var KEEP_DAYS = 14;
   var MAX_SUGG = 40;
 
@@ -303,18 +311,23 @@
       try { return JSON.parse(t); } catch (e) { var err = new Error(SERVER_ERR); err.server = true; throw err; }
     });
   }
-  function apiGet(params) {
-    var q = Object.keys(params).map(function (k) {
-      return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]);
-    }).join('&');
-    return fetch(URL_ + '?' + q).then(parse);
-  }
   function apiPost(body) {
     return fetch(URL_, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(body)
     }).then(parse);
+  }
+  // 로그인 정보(이름·PIN)를 붙여 서버에 요청. 로그인이 거부되면 로그인 화면으로 이동
+  function call(body) {
+    body.name = user ? user.name : '';
+    body.emp = user ? user.emp : '';
+    body.appVer = APP_VERSION;
+    return apiPost(body).then(function (res) {
+      if (res && res.auth) onAuthFail(res.error);
+      if (res && !res.ok && /사내 코드|PIN/.test(res.error || '')) res.error = '서버가 구버전입니다(배포를 새 버전으로 갱신 필요)';
+      return res;
+    });
   }
 
   // ---------- 품목 목록 ----------
@@ -333,8 +346,9 @@
 
   function refreshMaster(force) {
     if (DEMO || !user) return Promise.resolve();
-    return apiGet({ action: 'config', code: user.code, ver: force ? '' : (master.ver || '') }).then(function (res) {
-      if (!res.ok) { toast(res.error || '품목 목록을 받지 못했습니다.'); return; }
+    return call({ action: 'config', ver: force ? '' : (master.ver || '') }).then(function (res) {
+      if (!res.ok) { if (!res.auth) toast(res.error || '품목 목록을 받지 못했습니다.'); return; }
+      if (res.kinds && user) { user.kinds = res.kinds; save(K.user, user); renderKind(); }
       if (res.server) $('verInfo').textContent = '앱 버전: ' + APP_VERSION + ' · 서버 버전: ' + res.server;
       if (res.same) return;
       master = { ver: res.ver, ss: res.ss || [], smt: res.smt || [] };
@@ -345,51 +359,106 @@
   }
   function strip(x) { var o = {}; for (var k in x) if (k !== 'h') o[k] = x[k]; return o; }
 
-  // ---------- 사용자 ----------
+  // ---------- 사용자 (작업자 로그인) ----------
   var user = load(K.user, null);
+  if (user && !user.emp && !DEMO) user = null;      // 이전 버전(사내 코드·PIN) 정보는 다시 로그인
+  var lastTry = load('wr_lastTry', null);           // 승인 대기 중인 이름·사번 (다음에 자동 입력)
+  var authNotified = false;
 
-  function showSetup(isEdit) {
+  function allowedKinds() { return (user && user.kinds && user.kinds.length) ? user.kinds : ['수삽', 'SMT']; }
+
+  function showSetup(isEdit, msg) {
     $('setupView').classList.remove('hidden');
     $('formView').classList.add('hidden');
     $('btnCancelSetup').classList.toggle('hidden', !isEdit);
     $('btnReloadMaster').classList.toggle('hidden', !isEdit || DEMO);
-    $('setName').value = user ? user.name : '';
-    $('setCode').value = user ? user.code : '';
+    $('btnLogout').classList.toggle('hidden', !isEdit || !user);
+    $('setName').value = user ? user.name : (lastTry ? lastTry.name : '');
+    $('setEmp').value = user ? user.emp : (lastTry ? lastTry.emp : '');
+    setLoginMsg(msg || '', false);
+    $('setupTitle').textContent = isEdit ? '설정' : '작업자 로그인';
+    $('masterInfo').classList.toggle('hidden', !isEdit);
+    $('verInfo').classList.toggle('hidden', !isEdit);
+    $('whoInfo').textContent = user ? '현재 작업자: ' + user.name + ' (' + user.emp + ')' : '';
   }
   function showForm() {
     $('setupView').classList.add('hidden');
     $('formView').classList.remove('hidden');
     $('whoLabel').textContent = user ? user.name : '';
+    renderKind();
+  }
+
+  function setLoginMsg(msg, wait) {
+    $('loginMsg').textContent = msg;
+    $('loginMsg').classList.toggle('hidden', !msg);
+    $('loginMsg').classList.toggle('wait', !!wait);
+  }
+
+  // 로그인 정보가 거부되면(PIN 변경·사용 중지 등) 로그인 화면으로
+  function onAuthFail(msg) {
+    if (authNotified) return;
+    authNotified = true;
+    if (editing) endEdit();
+    showSetup(false, msg || '다시 로그인하세요.');
+  }
+
+  function unsentCount() {
+    return hist.filter(function (h) { return h.status === 'pending' || h.status === 'error'; }).length + cart.length;
   }
 
   $('btnSaveSetup').addEventListener('click', function () {
     var name = $('setName').value.trim();
-    var code = $('setCode').value.trim();
-    if (!name) return toast('작업자 이름을 입력하세요.');
-    if (!code && !DEMO) return toast('사내 입력 코드를 입력하세요.');
+    var emp = $('setEmp').value.trim();
+    if (!name) return toast('이름을 입력하세요.');
+    if (!emp && !DEMO) return toast('사원번호를 입력하세요.');
+
+    // 다른 작업자로 바꿀 때: 이전 작업자의 미전송 건이 있으면 막음 (다른 사람 이름으로 저장되는 것 방지)
+    var switching = user && (user.emp !== emp || user.name !== name);
+    if (switching && unsentCount()) {
+      return toast(user.name + '님의 미전송·목록 ' + unsentCount() + '건이 남아 있습니다. 먼저 전송하거나 지운 뒤 변경하세요.');
+    }
+
     var btn = this;
-    var finish = function () {
-      user = { name: name, code: code };
+    var finish = function (canonName, canonEmp, kinds) {
+      if (switching) { hist = []; save(K.hist, hist); cart = []; save(K.cart, cart); }
+      user = { name: canonName, emp: canonEmp, kinds: kinds };
       save(K.user, user);
+      lastTry = null; save('wr_lastTry', null);
+      authNotified = false;
+      if (allowedKinds().indexOf(kind) < 0) { kind = allowedKinds()[0]; save(K.kind, kind); clearPick(); }
       showForm();
+      renderHistory(); renderCart();
       refreshMaster(false);
-      toast('저장되었습니다.');
+      syncPending().then(function () { loadMine(true); });
+      toast(canonName + '님, 로그인되었습니다.');
     };
-    if (DEMO) return finish();
+    if (DEMO) return finish(name, emp, ['수삽', 'SMT']);
+
     btn.disabled = true;
-    apiGet({ action: 'ping', code: code }).then(function (res) {
-      if (!res.ok) toast(res.error || '코드를 확인하세요.');
-      else finish();
+    setLoginMsg('', false);
+    apiPost({ action: 'login', name: name, emp: emp, appVer: APP_VERSION }).then(function (res) {
+      if (res.ok) return finish(res.name, res.emp, res.kinds);
+      if (res.pending) {                               // 사용 신청 접수 / 승인 대기
+        lastTry = { name: name, emp: emp }; save('wr_lastTry', lastTry);
+        return setLoginMsg(res.error + (res.requested ? '' : ' 승인되면 [로그인]을 다시 누르세요.'), true);
+      }
+      var msg = res.error || '로그인할 수 없습니다.';
+      if (/사내 코드|PIN/.test(msg)) msg = '서버가 구버전입니다. 관리자에게 서버 갱신(배포 새 버전)을 요청하세요.';
+      setLoginMsg(msg, false);
     }).catch(function (e) {
-      if (e && e.server) { toast(SERVER_ERR); return; }          // 서버 설정 문제: 저장하지 않음
-      if (navigator.onLine) { toast('서버에 연결할 수 없습니다. 서버 주소를 확인하세요.'); return; }
-      finish();                                                    // 실제 오프라인일 때만 나중에 확인
-      toast('통신이 끊겨 코드 확인은 다음 전송 때 진행됩니다.');
+      toast(e && e.server ? SERVER_ERR : '서버에 연결할 수 없습니다. 통신 상태를 확인하세요.');
     }).then(function () { btn.disabled = false; });
   });
   $('btnCancelSetup').addEventListener('click', showForm);
-  $('btnSettings').addEventListener('click', function () { showSetup(true); });
+  $('btnSettings').addEventListener('click', function () { if (user) showSetup(true); });
   $('btnReloadMaster').addEventListener('click', function () { refreshMaster(true); });
+  $('btnLogout').addEventListener('click', function () {
+    if (unsentCount()) return toast('미전송·목록 ' + unsentCount() + '건이 남아 있습니다. 먼저 전송하거나 지운 뒤 변경하세요.');
+    if (!window.confirm('로그아웃하고 다른 작업자로 로그인할까요?')) return;
+    user = null; save(K.user, null);
+    hist = []; save(K.hist, hist);
+    showSetup(false);
+  });
 
   // ---------- 구분 ----------
   var kind = load(K.kind, '');
@@ -424,9 +493,15 @@
   });
 
   function renderKind() {
+    var allow = allowedKinds();
+    if (kind && allow.indexOf(kind) < 0) { kind = ''; save(K.kind, kind); }
+    if (!kind && allow.length === 1) { kind = allow[0]; save(K.kind, kind); }
     Array.prototype.forEach.call(document.querySelectorAll('.kind'), function (b) {
-      b.classList.toggle('on', b.getAttribute('data-k') === kind);
+      var k = b.getAttribute('data-k');
+      b.classList.toggle('on', k === kind);
+      b.classList.toggle('hidden', allow.indexOf(k) < 0);
     });
+    document.querySelector('.kinds').classList.toggle('one', allow.length === 1);
     $('fSearch').placeholder = !kind ? '구분을 먼저 선택하세요'
                              : textKbd ? '모델·규격 검색 (예: G100 040)'
                              : '코드 숫자 입력 (예: 5832)';
@@ -548,8 +623,8 @@
   function renderHistory() {
     var ul = $('histList');
     ul.textContent = '';
-    var list = hist.slice().sort(function (a, b) { return b.ts - a.ts; }).slice(0, 30);
-    if (!list.length) ul.appendChild(el('li', 'empty', '아직 입력한 내역이 없습니다.'));
+    var list = hist.slice().sort(function (a, b) { return b.ts - a.ts; }).slice(0, 60);
+    if (!list.length) ul.appendChild(el('li', 'empty', '아직 입력한 기록이 없습니다.'));
     list.forEach(function (h) {
       var r = h.record;
       var li = el('li', h.deleted ? 'deleted' : (editing === h ? 'editing' : ''));
@@ -602,8 +677,7 @@
     for (var i = 0; i < adds.length; i += BATCH) {
       (function (chunk) {
         chain = chain.then(function () {
-          return apiPost({ code: user.code, action: 'batch', appVer: APP_VERSION,
-                           records: chunk.map(function (h) { return h.record; }) })
+          return call({ action: 'batch', records: chunk.map(function (h) { return h.record; }) })
             .then(function (res) {
               if (res.ok && !res.results) res = { ok: false, error: OLD_SERVER };
               if (!res.ok) { chunk.forEach(function (h) { markResult(h, 'add', res); }); return; }
@@ -621,7 +695,7 @@
     others.forEach(function (h) {
       chain = chain.then(function () {
         var op = h.op;
-        return apiPost({ code: user.code, action: op, appVer: APP_VERSION, record: h.record }).then(function (res) {
+        return call({ action: op, record: h.record }).then(function (res) {
           // 구버전 서버는 수정·삭제 요청을 '중복 입력'으로 처리하므로 실제 반영 여부를 확인
           if (res.ok && op === 'update' && !res.updated) res = { ok: false, error: OLD_SERVER };
           if (res.ok && op === 'delete' && !res.deleted) res = { ok: false, error: OLD_SERVER };
@@ -631,6 +705,41 @@
       });
     });
     return chain.then(function () { syncing = false; }, function () { syncing = false; });
+  }
+
+  // ---------- 내 기록 불러오기 (서버에서 본인 사원번호 기록만) ----------
+  // 폰을 바꾸거나 앱을 다시 설치해도 본인 기록을 다시 보고 수정할 수 있게 함
+  var mineAt = 0;
+  function loadMine(force) {
+    if (DEMO || !user || !navigator.onLine) return Promise.resolve();
+    if (!force && Date.now() - mineAt < 60000) return Promise.resolve();
+    mineAt = Date.now();
+    return call({ action: 'mine' }).then(function (res) {
+      if (!res.ok || !res.records) return;
+      var byId = {};
+      hist.forEach(function (h) { byId[h.record.id] = h; });
+      var seen = {};
+      res.records.forEach(function (x) {
+        seen[x.id] = true;
+        var rec = { id: x.id, date: x.date, worker: user.name, kind: x.kind, step: x.step, itemCode: x.itemCode,
+                    wo: x.wo, qty: x.qty, defect: x.defect, note: x.note };
+        var h = byId[x.id];
+        if (h) {
+          if (h.status === 'sent' && !h.deleted) { h.record = rec; h.synced = true; h.edited = !!x.updatedAt; }
+          return;                                       // 전송 대기 중인 건은 폰 내용 유지
+        }
+        var t = new Date(String(x.createdAt).replace(' ', 'T'));
+        hist.push({ record: rec, ts: isNaN(t) ? Date.now() : t.getTime(), time: String(x.createdAt).slice(11, 16),
+                    status: 'sent', error: '', op: 'add', synced: true, edited: !!x.updatedAt });
+      });
+      // 폰에는 있는데 서버에 없는 전송 완료 건 = 관리자가 시트에서 삭제한 건
+      var cutoff = Date.now() - (res.days || KEEP_DAYS) * 86400000;
+      hist.forEach(function (h) {
+        if (h.status === 'sent' && h.synced && !h.deleted && h.ts >= cutoff && !seen[h.record.id]) h.deleted = true;
+      });
+      save(K.hist, hist);
+      renderHistory();
+    }).catch(function () { /* 오프라인 등: 폰 기록 그대로 사용 */ });
   }
 
   function afterSend(entry, okMsg) {
@@ -872,7 +981,7 @@
   window.addEventListener('online', function () { updateNet(); syncPending(); refreshMaster(false); });
   window.addEventListener('offline', updateNet);
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible') syncPending();
+    if (document.visibilityState === 'visible') syncPending().then(function () { loadMine(false); });
   });
   setInterval(syncPending, 30000);
 
@@ -887,7 +996,7 @@
   renderHistory();
   renderCart();
   updateNet();
-  if (user) { showForm(); refreshMaster(false); syncPending(); } else { showSetup(false); }
+  if (user) { showForm(); refreshMaster(false); syncPending().then(function () { loadMine(true); }); } else { showSetup(false); }
 
   // 새 버전이 올라오면 자동으로 받아 화면을 한 번 새로고침
   if ('serviceWorker' in navigator) {
@@ -902,7 +1011,7 @@
     window.addEventListener('load', function () {
       navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
         document.addEventListener('visibilitychange', function () {
-          if (document.visibilityState === 'visible') reg.update().catch(function () {});
+          if (reg && document.visibilityState === 'visible') reg.update().catch(function () {});
         });
       }).catch(function () {});
     });
