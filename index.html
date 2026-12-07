@@ -164,7 +164,7 @@
     <label class="f first req" for="setName">이름</label>
     <input id="setName" autocomplete="name" placeholder="예: 홍길동">
     <label class="f req" for="setEmp">사원번호</label>
-    <input id="setEmp" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="본인 사원번호">
+    <input id="setEmp" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="본인 사원번호 (대소문자 구분 없음)">
     <div class="hint">처음 로그인하면 사용 신청이 접수되고, 관리자가 허용하면 바로 사용할 수 있습니다. 한 번 로그인하면 다음부터는 자동으로 로그인됩니다.</div>
     <button class="btn" id="btnSaveSetup">로그인</button>
     <button class="btn ghost hidden" id="btnReloadMaster">품목 목록 다시 받기</button>
@@ -263,7 +263,7 @@
   var URL_ = (CFG.SCRIPT_URL || '').trim();
   var DEMO = !URL_;
   var K = { user: 'wr_user', hist: 'wr_hist', master: 'wr_master', kind: 'wr_kind', step: 'wr_step', cart: 'wr_cart' };
-  var APP_VERSION = 'v10';            // 화면 수정 시 sw.js 의 CACHE 버전과 함께 올리세요
+  var APP_VERSION = 'v11';            // 화면 수정 시 sw.js 의 CACHE 버전과 함께 올리세요
   var KEEP_DAYS = 14;
   var MAX_SUGG = 40;
 
@@ -375,6 +375,7 @@
     $('btnLogout').classList.toggle('hidden', !isEdit || !user);
     $('setName').value = user ? user.name : (lastTry ? lastTry.name : '');
     $('setEmp').value = user ? user.emp : (lastTry ? lastTry.emp : '');
+    $('setEmp').oninput = function () { var p = this.selectionStart; this.value = this.value.toUpperCase(); try { this.setSelectionRange(p, p); } catch (e) {} };
     setLoginMsg(msg || '', false);
     $('setupTitle').textContent = isEdit ? '설정' : '작업자 로그인';
     $('masterInfo').classList.toggle('hidden', !isEdit);
@@ -408,12 +409,12 @@
 
   $('btnSaveSetup').addEventListener('click', function () {
     var name = $('setName').value.trim();
-    var emp = $('setEmp').value.trim();
+    var emp = $('setEmp').value.trim().toUpperCase();          // 대소문자 구분 없음
     if (!name) return toast('이름을 입력하세요.');
     if (!emp && !DEMO) return toast('사원번호를 입력하세요.');
 
     // 다른 작업자로 바꿀 때: 이전 작업자의 미전송 건이 있으면 막음 (다른 사람 이름으로 저장되는 것 방지)
-    var switching = user && (user.emp !== emp || user.name !== name);
+    var switching = user && (String(user.emp).toUpperCase() !== emp || user.name !== name);
     if (switching && unsentCount()) {
       return toast(user.name + '님의 미전송·목록 ' + unsentCount() + '건이 남아 있습니다. 먼저 전송하거나 지운 뒤 변경하세요.');
     }
@@ -436,7 +437,20 @@
 
     btn.disabled = true;
     setLoginMsg('', false);
-    apiPost({ action: 'login', name: name, emp: emp, appVer: APP_VERSION }).then(function (res) {
+    var login = function (confirmRequest) {
+      return apiPost({ action: 'login', name: name, emp: emp, appVer: APP_VERSION, confirmRequest: confirmRequest });
+    };
+    login(false).then(function (res) {
+      // 등록되지 않은 사원번호: 오타로 잘못 신청하지 않도록 한 번 더 확인
+      if (res.needConfirm) {
+        var okGo = window.confirm('등록되지 않은 사원번호입니다.\n\n이름: ' + name + '\n사원번호: ' + emp +
+          '\n\n사원번호가 정확한지 확인하세요.\n이 정보로 사용 신청할까요?');
+        if (!okGo) { setLoginMsg('신청하지 않았습니다. 사원번호를 확인한 뒤 다시 로그인하세요.', false); $('setEmp').focus(); return null; }
+        return login(true);
+      }
+      return res;
+    }).then(function (res) {
+      if (!res) return;
       if (res.ok) return finish(res.name, res.emp, res.kinds);
       if (res.pending) {                               // 사용 신청 접수 / 승인 대기
         lastTry = { name: name, emp: emp }; save('wr_lastTry', lastTry);
