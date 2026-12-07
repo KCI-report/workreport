@@ -100,6 +100,18 @@
     background: rgba(26,32,44,.92); color: #fff; padding: 12px 18px; border-radius: 10px; font-size: 15px;
     max-width: 90%; text-align: center; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
   .toast.show { opacity: 1; }
+  .editbar { display: flex; align-items: center; gap: 8px; background: #fffaf0; border: 1px solid #f6ad55;
+    color: #7b341e; border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; font-size: 14px; font-weight: 600; }
+  .editbar span { flex: 1; }
+  .editbar button { border: 0; background: #fff; border: 1px solid #f6ad55; border-radius: 8px; padding: 6px 12px;
+    font-size: 14px; font-family: inherit; color: #7b341e; }
+  .btn.danger { background: #fff; color: var(--err); border: 1px solid #feb2b2; margin-top: 10px; }
+  .hist li { cursor: pointer; }
+  .hist li.editing { background: #fffaf0; }
+  .hist li.deleted { cursor: default; opacity: .55; }
+  .hist li.deleted .t1, .hist li.deleted .n { text-decoration: line-through; }
+  .badge.gone { background: #edf2f7; color: var(--sub); }
+  .ver { text-align: center; color: #a0aec0; font-size: 12px; padding: 4px 0 8px; }
   .hidden { display: none !important; }
   .hint { font-size: 13px; color: var(--sub); margin-top: 6px; }
 </style>
@@ -130,11 +142,16 @@
     <button class="btn ghost hidden" id="btnReloadMaster">품목 목록 다시 받기</button>
     <button class="btn ghost hidden" id="btnCancelSetup">취소</button>
     <div class="hint" id="masterInfo"></div>
+    <div class="hint" id="verInfo"></div>
   </section>
 
   <!-- 입력 -->
   <div id="formView" class="hidden">
     <section class="card">
+      <div class="editbar hidden" id="editBar">
+        <span id="editInfo"></span>
+        <button type="button" id="btnCancelEdit">취소</button>
+      </div>
       <label class="f first req">구분</label>
       <div class="kinds">
         <button type="button" class="kind" data-k="수삽">수삽</button>
@@ -182,6 +199,7 @@
       <textarea id="fNote" placeholder="특이사항 (선택)"></textarea>
 
       <button class="btn" id="btnSubmit">전송</button>
+      <button class="btn danger hidden" id="btnDelete">이 입력 건 삭제</button>
     </section>
 
     <section class="card">
@@ -191,6 +209,7 @@
   </div>
 </main>
 
+<footer class="ver" id="verFoot"></footer>
 <div class="toast" id="toast"></div>
 
 <script src="config.js"></script>
@@ -202,6 +221,7 @@
   var URL_ = (CFG.SCRIPT_URL || '').trim();
   var DEMO = !URL_;
   var K = { user: 'wr_user', hist: 'wr_hist', master: 'wr_master', kind: 'wr_kind', step: 'wr_step' };
+  var APP_VERSION = 'v6.1';            // 화면 수정 시 sw.js 의 CACHE 버전과 함께 올리세요
   var KEEP_DAYS = 14;
   var MAX_SUGG = 40;
 
@@ -242,18 +262,25 @@
   }
 
   // ---------- 서버 ----------
+  // 통신 실패(오프라인)와 서버 설정 오류(로그인 화면 등 JSON 이 아닌 응답)를 구분합니다.
+  var SERVER_ERR = '서버 응답 오류: 서버 주소와 배포 설정(액세스: 모든 사용자)을 확인하세요.';
+  function parse(r) {
+    return r.text().then(function (t) {
+      try { return JSON.parse(t); } catch (e) { var err = new Error(SERVER_ERR); err.server = true; throw err; }
+    });
+  }
   function apiGet(params) {
     var q = Object.keys(params).map(function (k) {
       return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]);
     }).join('&');
-    return fetch(URL_ + '?' + q).then(function (r) { return r.json(); });
+    return fetch(URL_ + '?' + q).then(parse);
   }
   function apiPost(body) {
     return fetch(URL_, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(body)
-    }).then(function (r) { return r.json(); });
+    }).then(parse);
   }
 
   // ---------- 품목 목록 ----------
@@ -274,6 +301,7 @@
     if (DEMO || !user) return Promise.resolve();
     return apiGet({ action: 'config', code: user.code, ver: force ? '' : (master.ver || '') }).then(function (res) {
       if (!res.ok) { toast(res.error || '품목 목록을 받지 못했습니다.'); return; }
+      if (res.server) $('verInfo').textContent = '앱 버전: ' + APP_VERSION + ' · 서버 버전: ' + res.server;
       if (res.same) return;
       master = { ver: res.ver, ss: res.ss || [], smt: res.smt || [] };
       save(K.master, { ver: master.ver, ss: master.ss.map(strip), smt: master.smt.map(strip) });
@@ -318,9 +346,11 @@
     apiGet({ action: 'ping', code: code }).then(function (res) {
       if (!res.ok) toast(res.error || '코드를 확인하세요.');
       else finish();
-    }).catch(function () {
-      finish();
-      toast('통신이 원활하지 않아 코드 확인은 다음 전송 때 진행됩니다.');
+    }).catch(function (e) {
+      if (e && e.server) { toast(SERVER_ERR); return; }          // 서버 설정 문제: 저장하지 않음
+      if (navigator.onLine) { toast('서버에 연결할 수 없습니다. 서버 주소를 확인하세요.'); return; }
+      finish();                                                    // 실제 오프라인일 때만 나중에 확인
+      toast('통신이 끊겨 코드 확인은 다음 전송 때 진행됩니다.');
     }).then(function () { btn.disabled = false; });
   });
   $('btnCancelSetup').addEventListener('click', showForm);
@@ -443,13 +473,26 @@
   $('btnChange').addEventListener('click', function () { clearPick(); $('fSearch').focus(); });
 
   // ---------- 입력 내역 ----------
+  // h = { record, ts, time, status: sent|pending|error|local, error, op: add|update|delete,
+  //       synced: 시트에 저장된 적 있음, edited, deleted }
   var hist = load(K.hist, []);
+  hist.forEach(function (h) {                       // 이전 버전 내역 호환
+    if (!h.op) h.op = 'add';
+    if (h.synced === undefined) h.synced = h.status === 'sent';
+  });
   function pruneHistory() {
     var cutoff = Date.now() - KEEP_DAYS * 86400000;
     hist = hist.filter(function (h) { return h.status === 'pending' || h.status === 'error' || h.ts >= cutoff; });
     save(K.hist, hist);
   }
-  var LABEL = { sent: '전송됨', pending: '전송 대기', error: '오류', local: '폰 저장' };
+  function badgeText(h) {
+    if (h.status === 'pending') return h.op === 'update' ? '수정 대기' : h.op === 'delete' ? '삭제 대기' : '전송 대기';
+    if (h.status === 'error') return '오류';
+    if (h.status === 'local') return '폰 저장';
+    if (h.deleted) return '삭제됨';
+    if (h.edited) return '수정됨';
+    return '전송됨';
+  }
 
   function renderHistory() {
     var ul = $('histList');
@@ -458,7 +501,7 @@
     if (!list.length) ul.appendChild(el('li', 'empty', '아직 입력한 내역이 없습니다.'));
     list.forEach(function (h) {
       var r = h.record;
-      var li = el('li');
+      var li = el('li', h.deleted ? 'deleted' : (editing === h ? 'editing' : ''));
       var main = el('div', 'main');
       var t1 = el('div', 't1');
       t1.appendChild(el('span', 'tag ' + r.kind, r.step || r.kind));
@@ -467,11 +510,12 @@
       main.appendChild(el('div', 't2', r.date.slice(5) + ' · ' + h.time + (r.wo ? ' · ' + r.wo : '') + (h.error ? ' · ' + h.error : '')));
       li.appendChild(main);
       li.appendChild(el('div', 'n', fmt(r.qty) + (r.defect ? ' / 불량 ' + fmt(r.defect) : '')));
-      li.appendChild(el('span', 'badge ' + h.status, LABEL[h.status] || h.status));
+      li.appendChild(el('span', 'badge ' + (h.deleted && h.status === 'sent' ? 'gone' : h.status), badgeText(h)));
+      if (!h.deleted) li.addEventListener('click', function () { startEdit(h); });
       ul.appendChild(li);
     });
     var waiting = hist.filter(function (h) { return h.status === 'pending' || h.status === 'error'; }).length;
-    $('pendingInfo').textContent = waiting ? '미전송 ' + waiting + '건' : '';
+    $('pendingInfo').textContent = waiting ? '미전송 ' + waiting + '건' : (list.length ? '누르면 수정' : '');
   }
 
   // ---------- 전송 ----------
@@ -484,14 +528,35 @@
     var chain = Promise.resolve();
     queue.forEach(function (h) {
       chain = chain.then(function () {
-        return apiPost({ code: user.code, record: h.record }).then(function (res) {
-          if (res.ok) { h.status = 'sent'; h.error = ''; }
-          else { h.status = 'error'; h.error = res.error || '저장 실패'; }
-        }).catch(function () { h.status = 'pending'; })
-          .then(function () { save(K.hist, hist); renderHistory(); });
+        var op = h.op || 'add';
+        return apiPost({ code: user.code, action: op, appVer: APP_VERSION, record: h.record }).then(function (res) {
+          // 구버전 서버는 수정·삭제 요청을 '중복 입력'으로 처리하므로 실제 반영 여부를 확인
+          if (res.ok && op === 'update' && !res.updated) res = { ok: false, error: '서버가 구버전입니다(배포를 새 버전으로 갱신 필요)' };
+          if (res.ok && op === 'delete' && !res.deleted) res = { ok: false, error: '서버가 구버전입니다(배포를 새 버전으로 갱신 필요)' };
+          if (res.ok) {
+            h.status = 'sent'; h.error = '';
+            if (op === 'add') h.synced = true;
+            if (op === 'update') h.edited = true;
+            if (op === 'delete') h.deleted = true;
+          } else { h.status = 'error'; h.error = res.error || '저장 실패'; }
+        }).catch(function (e) {
+          if (e && e.server) { h.status = 'error'; h.error = '서버 응답 오류'; }
+          else h.status = 'pending';                               // 통신 실패는 나중에 다시 시도
+        }).then(function () { save(K.hist, hist); renderHistory(); });
       });
     });
     return chain.then(function () { syncing = false; }, function () { syncing = false; });
+  }
+
+  function afterSend(entry, okMsg) {
+    if (DEMO) return toast('시험 모드: 폰에 저장했습니다.');
+    if (!navigator.onLine) return toast('통신이 끊겨 폰에 보관했습니다. 연결되면 자동 전송됩니다.');
+    toast('전송 중…');
+    syncPending().then(function () {
+      if (entry.status === 'sent') toast(okMsg);
+      else if (entry.status === 'error') toast('전송 오류: ' + entry.error);
+      else toast('전송 대기 중입니다. 연결되면 자동 전송됩니다.');
+    });
   }
 
   // ---------- 입력 폼 ----------
@@ -507,43 +572,108 @@
     });
   });
 
-  $('btnSubmit').addEventListener('click', function () {
+  function resetForm() {
+    clearPick();
+    $('fWo').value = ''; $('fQty').value = ''; $('fDefect').value = ''; $('fNote').value = '';
+    updateGood();
+  }
+
+  // 화면 입력값 읽기 + 확인 (문제 있으면 null)
+  function readForm() {
     var date = $('fDate').value;
     var qty = toInt($('fQty').value);
     var defect = toInt($('fDefect').value) || 0;
     var hasMaster = master.ss.length || master.smt.length;
     var itemCode = picked ? picked.item.c : $('fSearch').value.trim();
+    var msg = !kind ? '구분(수삽/SMT)을 선택하세요.'
+            : !date ? '작업일자를 선택하세요.'
+            : !itemCode ? '품목코드를 입력하세요.'
+            : (hasMaster && !(picked && picked.kind === kind)) ? '목록에서 품목코드를 선택하세요.'
+            : qty === null ? '생산수량을 입력하세요.'
+            : defect > qty ? '불량수량이 생산수량보다 많습니다.' : '';
+    if (msg) { toast(msg); return null; }
+    return { date: date, kind: kind, step: curStep(), itemCode: itemCode,
+             wo: $('fWo').value.trim(), qty: qty, defect: defect, note: $('fNote').value.trim() };
+  }
 
-    if (!kind) return toast('구분(수삽/SMT)을 선택하세요.');
-    if (!date) return toast('작업일자를 선택하세요.');
-    if (!itemCode) return toast('품목코드를 입력하세요.');
-    if (hasMaster && !(picked && picked.kind === kind)) return toast('목록에서 품목코드를 선택하세요.');
-    if (qty === null) return toast('생산수량을 입력하세요.');
-    if (defect > qty) return toast('불량수량이 생산수량보다 많습니다.');
+  // ---------- 수정 모드 ----------
+  var editing = null;
 
-    var record = {
-      id: newId(), date: date, worker: user.name, kind: kind, step: curStep(), itemCode: itemCode,
-      wo: $('fWo').value.trim(), qty: qty, defect: defect, note: $('fNote').value.trim()
-    };
-    var entry = { record: record, ts: Date.now(), time: nowTime(), status: DEMO ? 'local' : 'pending', error: '' };
-    hist.push(entry);
-    save(K.hist, hist);
-
-    // 다음 입력 준비 (구분·날짜는 유지)
+  function startEdit(h) {
+    var r = h.record;
+    editing = h;
+    kind = r.kind; save(K.kind, kind);
+    if (r.kind === '수삽' && r.step) { step = r.step; save(K.step, step); }
+    renderKind();
+    $('fDate').value = r.date;
+    var item = (index[r.kind] && index[r.kind][r.itemCode]) || { c: r.itemCode, g: '', s: '' };
     clearPick();
-    $('fWo').value = ''; $('fQty').value = ''; $('fDefect').value = ''; $('fNote').value = '';
+    pick(item);
+    $('fWo').value = r.wo || '';
+    $('fQty').value = String(r.qty);
+    $('fDefect').value = r.defect ? String(r.defect) : '';
+    $('fNote').value = r.note || '';
     updateGood();
+    $('editInfo').textContent = '입력 내역 수정 중 · ' + r.date.slice(5) + ' ' + h.time + ' 입력분';
+    $('editBar').classList.remove('hidden');
+    $('btnDelete').classList.remove('hidden');
+    $('btnSubmit').textContent = '수정 저장';
     renderHistory();
     window.scrollTo(0, 0);
+  }
 
-    if (DEMO) return toast('시험 모드: 폰에 저장했습니다.');
-    if (!navigator.onLine) return toast('통신이 끊겨 폰에 보관했습니다. 연결되면 자동 전송됩니다.');
-    toast('전송 중…');
-    syncPending().then(function () {
-      if (entry.status === 'sent') toast('전송 완료');
-      else if (entry.status === 'error') toast('전송 오류: ' + entry.error);
-      else toast('전송 대기 중입니다. 연결되면 자동 전송됩니다.');
-    });
+  function endEdit() {
+    editing = null;
+    $('editBar').classList.add('hidden');
+    $('btnDelete').classList.add('hidden');
+    $('btnSubmit').textContent = '전송';
+    resetForm();
+    renderHistory();
+  }
+  $('btnCancelEdit').addEventListener('click', endEdit);
+
+  $('btnDelete').addEventListener('click', function () {
+    var h = editing;
+    if (!h) return;
+    if (!window.confirm('이 입력 건을 삭제할까요?\n' + h.record.itemCode + ' / ' + fmt(h.record.qty) + '개')) return;
+    if (!h.synced) {                                  // 시트에 저장된 적 없는 건은 폰에서만 지움
+      hist = hist.filter(function (x) { return x !== h; });
+      save(K.hist, hist);
+      endEdit();
+      return toast('삭제했습니다.');
+    }
+    h.op = 'delete'; h.status = 'pending'; h.error = '';
+    save(K.hist, hist);
+    endEdit();
+    afterSend(h, '삭제 완료');
+  });
+
+  $('btnSubmit').addEventListener('click', function () {
+    var f = readForm();
+    if (!f) return;
+
+    if (editing) {                                    // 수정 저장
+      var h = editing;
+      f.id = h.record.id; f.worker = h.record.worker;
+      h.record = f;
+      if (DEMO) h.status = 'local';
+      else { h.status = 'pending'; h.op = h.synced ? 'update' : 'add'; }
+      h.error = '';
+      save(K.hist, hist);
+      endEdit();
+      window.scrollTo(0, 0);
+      return afterSend(h, '수정 완료');
+    }
+
+    f.id = newId(); f.worker = user.name;
+    var entry = { record: f, ts: Date.now(), time: nowTime(), status: DEMO ? 'local' : 'pending',
+                  error: '', op: 'add', synced: false };
+    hist.push(entry);
+    save(K.hist, hist);
+    resetForm();                                      // 구분·날짜는 유지
+    renderHistory();
+    window.scrollTo(0, 0);
+    afterSend(entry, '전송 완료');
   });
 
   // ---------- 통신 상태 ----------
@@ -557,6 +687,8 @@
 
   // ---------- 시작 ----------
   if (DEMO) $('demoBanner').classList.remove('hidden');
+  $('verFoot').textContent = '작업일보 앱 ' + APP_VERSION;
+  $('verInfo').textContent = '앱 버전: ' + APP_VERSION;
   $('fDate').value = today();
   buildIndex();
   pruneHistory();
