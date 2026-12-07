@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="작업일보">
+<meta name="theme-color" content="#1f3a5f">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>작업일보</title>
+<style>
+  :root {
+    --navy: #1f3a5f; --navy-2: #2c5282; --bg: #f3f5f8; --card: #ffffff;
+    --line: #d9dee6; --text: #1a202c; --sub: #5a6474;
+    --ok: #2f855a; --wait: #b7791f; --err: #c53030;
+    --ss: #2c5282; --smt: #276749;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    font-size: 16px; }
+  body { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+  header { position: sticky; top: 0; z-index: 5; background: var(--navy); color: #fff;
+    padding: calc(12px + env(safe-area-inset-top)) 16px 12px; display: flex; align-items: center; gap: 10px; }
+  header h1 { font-size: 19px; margin: 0; flex: 1; letter-spacing: -0.3px; }
+  header .who { font-size: 14px; opacity: .9; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #68d391; display: inline-block; }
+  .dot.off { background: #fc8181; }
+  .icon-btn { background: transparent; border: 0; color: #fff; font-size: 22px; padding: 4px 6px; }
+  main { padding: 14px 14px 0; max-width: 560px; margin: 0 auto; }
+  .banner { background: #fffaf0; border: 1px solid #f6e05e; color: #744210; border-radius: 10px;
+    padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
+  .card { background: var(--card); border-radius: 14px; padding: 16px; margin-bottom: 14px;
+    box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  label.f { display: block; font-size: 14px; font-weight: 600; color: var(--sub); margin: 16px 0 6px; }
+  label.f.first { margin-top: 0; }
+  .req::after { content: " *"; color: var(--err); }
+  input, textarea { width: 100%; font-size: 17px; padding: 12px; border: 1px solid var(--line);
+    border-radius: 10px; background: #fff; color: var(--text); font-family: inherit; }
+  input:focus, textarea:focus { outline: 2px solid var(--navy-2); border-color: transparent; }
+  textarea { min-height: 60px; resize: vertical; }
+
+  .kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .kind { border: 2px solid var(--line); background: #fff; border-radius: 12px; padding: 14px 8px;
+    font-size: 20px; font-weight: 700; color: var(--sub); font-family: inherit; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+  .step { border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 11px 4px;
+    font-size: 16px; color: var(--text); font-family: inherit; }
+  .step.on { background: #ebf4ff; border: 2px solid var(--ss); color: var(--ss); font-weight: 700; }
+  .kind.on[data-k="수삽"] { background: var(--ss); border-color: var(--ss); color: #fff; }
+  .kind.on[data-k="SMT"]  { background: var(--smt); border-color: var(--smt); color: #fff; }
+
+  .search { position: relative; }
+  .sugg { list-style: none; margin: 6px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 10px;
+    max-height: 300px; overflow-y: auto; background: #fff; }
+  .sugg li { padding: 10px 12px; border-top: 1px solid #edf0f4; }
+  .sugg li:first-child { border-top: 0; }
+  .sugg li:active { background: #edf2f7; }
+  .sugg .c { font-weight: 700; font-size: 16px; }
+  .sugg .c mark { background: #fefcbf; color: inherit; padding: 0; }
+  .sugg .d { font-size: 13px; color: var(--sub); margin-top: 2px; }
+  .sugg .more { color: var(--sub); font-size: 13px; text-align: center; }
+
+  .picked { border: 2px solid var(--navy); border-radius: 12px; padding: 12px; background: #f7fafc; }
+  .picked .top { display: flex; align-items: center; gap: 8px; }
+  .picked .code { font-size: 20px; font-weight: 800; flex: 1; word-break: break-all; }
+  .picked .chg { border: 0; background: #e2e8f0; border-radius: 8px; padding: 8px 12px; font-size: 14px; font-family: inherit; }
+  .picked .meta { font-size: 14px; color: var(--sub); margin-top: 6px; line-height: 1.5; }
+
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .qty { font-size: 24px; font-weight: 700; text-align: right; }
+  .good { margin-top: 10px; font-size: 15px; color: var(--sub); text-align: right; }
+  .good b { color: var(--text); font-size: 18px; }
+  .btn { width: 100%; border: 0; border-radius: 12px; padding: 16px; font-size: 18px; font-weight: 700;
+    font-family: inherit; background: var(--navy); color: #fff; margin-top: 18px; }
+  .btn:active { background: var(--navy-2); }
+  .btn.ghost { background: #e2e8f0; color: var(--text); margin-top: 10px; }
+  .btn:disabled { opacity: .5; }
+  h2 { font-size: 16px; margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; }
+  h2 small { font-weight: 400; color: var(--sub); font-size: 13px; }
+  .hist { list-style: none; margin: 0; padding: 0; }
+  .hist li { border-top: 1px solid #edf0f4; padding: 10px 0; display: flex; gap: 10px; align-items: center; }
+  .hist li:first-child { border-top: 0; }
+  .hist .main { flex: 1; min-width: 0; }
+  .hist .t1 { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hist .t2 { font-size: 13px; color: var(--sub); margin-top: 2px; }
+  .hist .n { font-weight: 700; text-align: right; white-space: nowrap; font-size: 15px; }
+  .tag { font-size: 11px; font-weight: 700; border-radius: 4px; padding: 2px 5px; color: #fff; margin-right: 4px; vertical-align: 1px; }
+  .tag.수삽 { background: var(--ss); } .tag.SMT { background: var(--smt); }
+  .badge { font-size: 12px; border-radius: 6px; padding: 3px 7px; white-space: nowrap; }
+  .badge.sent { background: #f0fff4; color: var(--ok); }
+  .badge.pending { background: #fffaf0; color: var(--wait); }
+  .badge.error { background: #fff5f5; color: var(--err); }
+  .badge.local { background: #edf2f7; color: var(--sub); }
+  .empty { color: var(--sub); font-size: 14px; padding: 6px 0; }
+  .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: rgba(26,32,44,.92); color: #fff; padding: 12px 18px; border-radius: 10px; font-size: 15px;
+    max-width: 90%; text-align: center; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
+  .toast.show { opacity: 1; }
+  .hidden { display: none !important; }
+  .hint { font-size: 13px; color: var(--sub); margin-top: 6px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>작업일보</h1>
+  <span class="who" id="whoLabel"></span>
+  <span class="dot" id="netDot" title="통신 상태"></span>
+  <button class="icon-btn" id="btnSettings" aria-label="설정">⚙︎</button>
+</header>
+
+<main>
+  <div class="banner hidden" id="demoBanner">
+    시험 모드입니다. 서버 주소(config.js)가 비어 있어 입력 내용이 이 폰에만 저장됩니다.
+  </div>
+
+  <!-- 사용자 설정 -->
+  <section class="card hidden" id="setupView">
+    <h2>사용자 설정</h2>
+    <label class="f first req" for="setName">작업자 이름</label>
+    <input id="setName" autocomplete="name" placeholder="예: 홍길동">
+    <label class="f req" for="setCode">사내 입력 코드</label>
+    <input id="setCode" inputmode="numeric" placeholder="관리자에게 받은 코드">
+    <div class="hint">한 번 저장하면 다음부터는 자동으로 입력됩니다.</div>
+    <button class="btn" id="btnSaveSetup">저장</button>
+    <button class="btn ghost hidden" id="btnReloadMaster">품목 목록 다시 받기</button>
+    <button class="btn ghost hidden" id="btnCancelSetup">취소</button>
+    <div class="hint" id="masterInfo"></div>
+  </section>
+
+  <!-- 입력 -->
+  <div id="formView" class="hidden">
+    <section class="card">
+      <label class="f first req">구분</label>
+      <div class="kinds">
+        <button type="button" class="kind" data-k="수삽">수삽</button>
+        <button type="button" class="kind" data-k="SMT">SMT</button>
+      </div>
+      <div class="steps hidden" id="stepBox">
+        <button type="button" class="step" data-s="수삽">수삽</button>
+        <button type="button" class="step" data-s="기능">기능</button>
+        <button type="button" class="step" data-s="코팅">코팅</button>
+      </div>
+
+      <label class="f req" for="fDate">작업일자</label>
+      <input id="fDate" type="date">
+
+      <label class="f req" for="fSearch">품목코드</label>
+      <div class="search" id="searchBox">
+        <input id="fSearch" inputmode="search" autocomplete="off" placeholder="구분을 먼저 선택하세요">
+        <ul class="sugg hidden" id="suggList"></ul>
+        <div class="hint" id="searchHint"></div>
+      </div>
+      <div class="picked hidden" id="pickedBox">
+        <div class="top">
+          <div class="code" id="pickedCode"></div>
+          <button type="button" class="chg" id="btnChange">변경</button>
+        </div>
+        <div class="meta" id="pickedMeta"></div>
+      </div>
+
+      <label class="f" for="fWo">W/O 번호</label>
+      <input id="fWo" autocomplete="off" placeholder="선택 입력">
+
+      <div class="row2">
+        <div>
+          <label class="f req" for="fQty">생산수량</label>
+          <input id="fQty" class="qty" inputmode="numeric" pattern="[0-9]*" placeholder="0">
+        </div>
+        <div>
+          <label class="f" for="fDefect">불량수량</label>
+          <input id="fDefect" class="qty" inputmode="numeric" pattern="[0-9]*" placeholder="0">
+        </div>
+      </div>
+      <div class="good">양품 <b id="goodQty">0</b> 개</div>
+
+      <label class="f" for="fNote">비고</label>
+      <textarea id="fNote" placeholder="특이사항 (선택)"></textarea>
+
+      <button class="btn" id="btnSubmit">전송</button>
+    </section>
+
+    <section class="card">
+      <h2>최근 입력 내역 <small id="pendingInfo"></small></h2>
+      <ul class="hist" id="histList"></ul>
+    </section>
+  </div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script src="config.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var CFG = window.APP_CONFIG || {};
+  var URL_ = (CFG.SCRIPT_URL || '').trim();
+  var DEMO = !URL_;
+  var K = { user: 'wr_user', hist: 'wr_hist', master: 'wr_master', kind: 'wr_kind', step: 'wr_step' };
+  var KEEP_DAYS = 14;
+  var MAX_SUGG = 40;
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  function load(key, def) {
+    try { var v = localStorage.getItem(key); return v ? JSON.parse(v) : def; } catch (e) { return def; }
+  }
+  function save(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) { /* 공간 부족 등 */ }
+  }
+
+  function today() {
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function nowTime() {
+    var d = new Date();
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+  function newId() { return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8); }
+  function toInt(s) { var t = String(s || '').replace(/[^0-9]/g, ''); return t === '' ? null : parseInt(t, 10); }
+  function fmt(n) { return Number(n || 0).toLocaleString('ko-KR'); }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  var toastTimer;
+  function toast(msg) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2600);
+  }
+
+  // ---------- 서버 ----------
+  function apiGet(params) {
+    var q = Object.keys(params).map(function (k) {
+      return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]);
+    }).join('&');
+    return fetch(URL_ + '?' + q).then(function (r) { return r.json(); });
+  }
+  function apiPost(body) {
+    return fetch(URL_, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json(); });
+  }
+
+  // ---------- 품목 목록 ----------
+  var master = load(K.master, { ver: '', ss: [], smt: [] });
+  var index = { '수삽': {}, 'SMT': {} };
+
+  function buildIndex() {
+    index = { '수삽': {}, 'SMT': {} };
+    master.ss.forEach(function (x) { x.h = (x.c + ' ' + x.g + ' ' + x.s + ' ' + x.k).toLowerCase(); index['수삽'][x.c] = x; });
+    master.smt.forEach(function (x) { x.h = (x.c + ' ' + x.g + ' ' + x.s).toLowerCase(); index['SMT'][x.c] = x; });
+    var info = master.ss.length
+      ? '품목 목록: 수삽 ' + fmt(master.ss.length) + '건 · SMT ' + fmt(master.smt.length) + '건'
+      : '품목 목록이 아직 없습니다.';
+    $('masterInfo').textContent = info;
+  }
+
+  function refreshMaster(force) {
+    if (DEMO || !user) return Promise.resolve();
+    return apiGet({ action: 'config', code: user.code, ver: force ? '' : (master.ver || '') }).then(function (res) {
+      if (!res.ok) { toast(res.error || '품목 목록을 받지 못했습니다.'); return; }
+      if (res.same) return;
+      master = { ver: res.ver, ss: res.ss || [], smt: res.smt || [] };
+      save(K.master, { ver: master.ver, ss: master.ss.map(strip), smt: master.smt.map(strip) });
+      buildIndex();
+      if (force) toast('품목 목록을 갱신했습니다.');
+    }).catch(function () { /* 오프라인: 저장된 목록 사용 */ });
+  }
+  function strip(x) { var o = {}; for (var k in x) if (k !== 'h') o[k] = x[k]; return o; }
+
+  // ---------- 사용자 ----------
+  var user = load(K.user, null);
+
+  function showSetup(isEdit) {
+    $('setupView').classList.remove('hidden');
+    $('formView').classList.add('hidden');
+    $('btnCancelSetup').classList.toggle('hidden', !isEdit);
+    $('btnReloadMaster').classList.toggle('hidden', !isEdit || DEMO);
+    $('setName').value = user ? user.name : '';
+    $('setCode').value = user ? user.code : '';
+  }
+  function showForm() {
+    $('setupView').classList.add('hidden');
+    $('formView').classList.remove('hidden');
+    $('whoLabel').textContent = user ? user.name : '';
+  }
+
+  $('btnSaveSetup').addEventListener('click', function () {
+    var name = $('setName').value.trim();
+    var code = $('setCode').value.trim();
+    if (!name) return toast('작업자 이름을 입력하세요.');
+    if (!code && !DEMO) return toast('사내 입력 코드를 입력하세요.');
+    var btn = this;
+    var finish = function () {
+      user = { name: name, code: code };
+      save(K.user, user);
+      showForm();
+      refreshMaster(false);
+      toast('저장되었습니다.');
+    };
+    if (DEMO) return finish();
+    btn.disabled = true;
+    apiGet({ action: 'ping', code: code }).then(function (res) {
+      if (!res.ok) toast(res.error || '코드를 확인하세요.');
+      else finish();
+    }).catch(function () {
+      finish();
+      toast('통신이 원활하지 않아 코드 확인은 다음 전송 때 진행됩니다.');
+    }).then(function () { btn.disabled = false; });
+  });
+  $('btnCancelSetup').addEventListener('click', showForm);
+  $('btnSettings').addEventListener('click', function () { showSetup(true); });
+  $('btnReloadMaster').addEventListener('click', function () { refreshMaster(true); });
+
+  // ---------- 구분 ----------
+  var kind = load(K.kind, '');
+  var step = load(K.step, '수삽');
+  var picked = null;
+
+  function curStep() { return kind === 'SMT' ? 'SMT' : step; }
+  function renderStep() {
+    $('stepBox').classList.toggle('hidden', kind !== '수삽');
+    Array.prototype.forEach.call(document.querySelectorAll('.step'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-s') === step);
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.step'), function (b) {
+    b.addEventListener('click', function () { step = b.getAttribute('data-s'); save(K.step, step); renderStep(); });
+  });
+
+  function renderKind() {
+    Array.prototype.forEach.call(document.querySelectorAll('.kind'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-k') === kind);
+    });
+    $('fSearch').placeholder = kind === 'SMT' ? '코드 끝자리 입력 (예: 5832)'
+                             : kind === '수삽' ? '코드 끝자리 또는 모델 (예: 5832, G100)'
+                             : '구분을 먼저 선택하세요';
+    renderStep();
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.kind'), function (b) {
+    b.addEventListener('click', function () {
+      var k = b.getAttribute('data-k');
+      if (k === kind) return;
+      kind = k; save(K.kind, kind);
+      clearPick();
+      renderKind();
+      $('fSearch').focus();
+    });
+  });
+
+  // ---------- 품목코드 검색 ----------
+  function search(q) {
+    var list = kind === 'SMT' ? master.smt : master.ss;
+    var tokens = q.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!tokens.length) return { items: [], total: 0 };
+    var out = [], total = 0;
+    for (var i = 0; i < list.length; i++) {
+      var h = list[i].h, okAll = true;
+      for (var t = 0; t < tokens.length; t++) { if (h.indexOf(tokens[t]) < 0) { okAll = false; break; } }
+      if (okAll) { total++; if (out.length < MAX_SUGG) out.push(list[i]); }
+    }
+    // 코드가 입력값으로 끝나는 항목을 위로 (예: 5832 → ...5832, ...5832-L3)
+    var key = tokens[0];
+    out.sort(function (a, b) { return score(b, key) - score(a, key); });
+    return { items: out, total: total };
+  }
+  function score(x, key) {
+    var c = x.c.toLowerCase().replace(/-l3$/, '');
+    if (c === key) return 3;
+    if (c.slice(-key.length) === key) return 2;
+    return x.c.toLowerCase().indexOf(key) >= 0 ? 1 : 0;
+  }
+
+  function highlight(code, q) {
+    var frag = document.createDocumentFragment();
+    var k = q.split(/\s+/)[0] || '';
+    var i = k ? code.toLowerCase().indexOf(k.toLowerCase()) : -1;
+    if (i < 0) { frag.appendChild(document.createTextNode(code)); return frag; }
+    frag.appendChild(document.createTextNode(code.slice(0, i)));
+    frag.appendChild(el('mark', null, code.slice(i, i + k.length)));
+    frag.appendChild(document.createTextNode(code.slice(i + k.length)));
+    return frag;
+  }
+
+  function renderSugg() {
+    var q = $('fSearch').value.trim();
+    var ul = $('suggList');
+    ul.textContent = '';
+    $('searchHint').textContent = '';
+    if (!kind) { ul.classList.add('hidden'); if (q) $('searchHint').textContent = '구분(수삽/SMT)을 먼저 선택하세요.'; return; }
+    if (!master.ss.length && !master.smt.length) {
+      ul.classList.add('hidden');
+      $('searchHint').textContent = DEMO ? '시험 모드에는 품목 목록이 없습니다.' : '품목 목록을 받지 못했습니다. 통신 연결 후 다시 여세요.';
+      return;
+    }
+    if (q.length < 2) { ul.classList.add('hidden'); if (q) $('searchHint').textContent = '2자 이상 입력하세요.'; return; }
+    var r = search(q);
+    if (!r.items.length) { ul.classList.add('hidden'); $('searchHint').textContent = '일치하는 ' + kind + ' 코드가 없습니다.'; return; }
+    r.items.forEach(function (x) {
+      var li = el('li');
+      var c = el('div', 'c'); c.appendChild(highlight(x.c, q)); li.appendChild(c);
+      var desc = x.g + ' · ' + x.s + (kind === '수삽' && x.k ? ' · ' + x.k : '');
+      li.appendChild(el('div', 'd', desc));
+      li.addEventListener('click', function () { pick(x); });
+      ul.appendChild(li);
+    });
+    if (r.total > r.items.length) ul.appendChild(el('li', 'more', '외 ' + fmt(r.total - r.items.length) + '건 — 더 입력해서 좁혀주세요'));
+    ul.classList.remove('hidden');
+  }
+  $('fSearch').addEventListener('input', renderSugg);
+
+  function pick(x) {
+    picked = { kind: kind, item: x };
+    $('searchBox').classList.add('hidden');
+    $('pickedBox').classList.remove('hidden');
+    $('pickedCode').textContent = x.c;
+    $('pickedMeta').textContent = x.g + ' · ' + x.s + (kind === '수삽' && x.k ? ' · ' + x.k : '');
+    $('fQty').focus();
+  }
+  function clearPick() {
+    picked = null;
+    $('pickedBox').classList.add('hidden');
+    $('searchBox').classList.remove('hidden');
+    $('fSearch').value = '';
+    $('suggList').classList.add('hidden');
+    $('searchHint').textContent = '';
+  }
+  $('btnChange').addEventListener('click', function () { clearPick(); $('fSearch').focus(); });
+
+  // ---------- 입력 내역 ----------
+  var hist = load(K.hist, []);
+  function pruneHistory() {
+    var cutoff = Date.now() - KEEP_DAYS * 86400000;
+    hist = hist.filter(function (h) { return h.status === 'pending' || h.status === 'error' || h.ts >= cutoff; });
+    save(K.hist, hist);
+  }
+  var LABEL = { sent: '전송됨', pending: '전송 대기', error: '오류', local: '폰 저장' };
+
+  function renderHistory() {
+    var ul = $('histList');
+    ul.textContent = '';
+    var list = hist.slice().sort(function (a, b) { return b.ts - a.ts; }).slice(0, 30);
+    if (!list.length) ul.appendChild(el('li', 'empty', '아직 입력한 내역이 없습니다.'));
+    list.forEach(function (h) {
+      var r = h.record;
+      var li = el('li');
+      var main = el('div', 'main');
+      var t1 = el('div', 't1');
+      t1.appendChild(el('span', 'tag ' + r.kind, r.step || r.kind));
+      t1.appendChild(document.createTextNode(r.itemCode));
+      main.appendChild(t1);
+      main.appendChild(el('div', 't2', r.date.slice(5) + ' · ' + h.time + (r.wo ? ' · ' + r.wo : '') + (h.error ? ' · ' + h.error : '')));
+      li.appendChild(main);
+      li.appendChild(el('div', 'n', fmt(r.qty) + (r.defect ? ' / 불량 ' + fmt(r.defect) : '')));
+      li.appendChild(el('span', 'badge ' + h.status, LABEL[h.status] || h.status));
+      ul.appendChild(li);
+    });
+    var waiting = hist.filter(function (h) { return h.status === 'pending' || h.status === 'error'; }).length;
+    $('pendingInfo').textContent = waiting ? '미전송 ' + waiting + '건' : '';
+  }
+
+  // ---------- 전송 ----------
+  var syncing = false;
+  function syncPending() {
+    if (DEMO || syncing || !user || !navigator.onLine) return Promise.resolve();
+    var queue = hist.filter(function (h) { return h.status === 'pending' || h.status === 'error'; });
+    if (!queue.length) return Promise.resolve();
+    syncing = true;
+    var chain = Promise.resolve();
+    queue.forEach(function (h) {
+      chain = chain.then(function () {
+        return apiPost({ code: user.code, record: h.record }).then(function (res) {
+          if (res.ok) { h.status = 'sent'; h.error = ''; }
+          else { h.status = 'error'; h.error = res.error || '저장 실패'; }
+        }).catch(function () { h.status = 'pending'; })
+          .then(function () { save(K.hist, hist); renderHistory(); });
+      });
+    });
+    return chain.then(function () { syncing = false; }, function () { syncing = false; });
+  }
+
+  // ---------- 입력 폼 ----------
+  function updateGood() {
+    var q = toInt($('fQty').value) || 0, d = toInt($('fDefect').value) || 0;
+    $('goodQty').textContent = fmt(Math.max(q - d, 0));
+  }
+  ['fQty', 'fDefect'].forEach(function (id) {
+    $(id).addEventListener('input', function () {
+      var v = this.value.replace(/[^0-9]/g, '');
+      if (v !== this.value) this.value = v;
+      updateGood();
+    });
+  });
+
+  $('btnSubmit').addEventListener('click', function () {
+    var date = $('fDate').value;
+    var qty = toInt($('fQty').value);
+    var defect = toInt($('fDefect').value) || 0;
+    var hasMaster = master.ss.length || master.smt.length;
+    var itemCode = picked ? picked.item.c : $('fSearch').value.trim();
+
+    if (!kind) return toast('구분(수삽/SMT)을 선택하세요.');
+    if (!date) return toast('작업일자를 선택하세요.');
+    if (!itemCode) return toast('품목코드를 입력하세요.');
+    if (hasMaster && !(picked && picked.kind === kind)) return toast('목록에서 품목코드를 선택하세요.');
+    if (qty === null) return toast('생산수량을 입력하세요.');
+    if (defect > qty) return toast('불량수량이 생산수량보다 많습니다.');
+
+    var record = {
+      id: newId(), date: date, worker: user.name, kind: kind, step: curStep(), itemCode: itemCode,
+      wo: $('fWo').value.trim(), qty: qty, defect: defect, note: $('fNote').value.trim()
+    };
+    var entry = { record: record, ts: Date.now(), time: nowTime(), status: DEMO ? 'local' : 'pending', error: '' };
+    hist.push(entry);
+    save(K.hist, hist);
+
+    // 다음 입력 준비 (구분·날짜는 유지)
+    clearPick();
+    $('fWo').value = ''; $('fQty').value = ''; $('fDefect').value = ''; $('fNote').value = '';
+    updateGood();
+    renderHistory();
+    window.scrollTo(0, 0);
+
+    if (DEMO) return toast('시험 모드: 폰에 저장했습니다.');
+    if (!navigator.onLine) return toast('통신이 끊겨 폰에 보관했습니다. 연결되면 자동 전송됩니다.');
+    toast('전송 중…');
+    syncPending().then(function () {
+      if (entry.status === 'sent') toast('전송 완료');
+      else if (entry.status === 'error') toast('전송 오류: ' + entry.error);
+      else toast('전송 대기 중입니다. 연결되면 자동 전송됩니다.');
+    });
+  });
+
+  // ---------- 통신 상태 ----------
+  function updateNet() { $('netDot').classList.toggle('off', !navigator.onLine); }
+  window.addEventListener('online', function () { updateNet(); syncPending(); refreshMaster(false); });
+  window.addEventListener('offline', updateNet);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') syncPending();
+  });
+  setInterval(syncPending, 30000);
+
+  // ---------- 시작 ----------
+  if (DEMO) $('demoBanner').classList.remove('hidden');
+  $('fDate').value = today();
+  buildIndex();
+  pruneHistory();
+  renderKind();
+  renderHistory();
+  updateNet();
+  if (user) { showForm(); refreshMaster(false); syncPending(); } else { showSetup(false); }
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  }
+})();
+</script>
+</body>
+</html>
