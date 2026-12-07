@@ -75,6 +75,11 @@
   .picked .meta { font-size: 14px; color: var(--sub); margin-top: 6px; line-height: 1.5; }
 
   .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 76px; gap: 8px; align-items: end; }
+  .addbtn { height: 54px; border: 0; border-radius: 10px; background: var(--navy); color: #fff;
+    font-size: 15px; font-weight: 800; line-height: 1.15; font-family: inherit; }
+  .addbtn:active { background: var(--navy-2); }
+  .opt { font-weight: 400; color: #a0aec0; font-size: 12px; }
   .qty { font-size: 24px; font-weight: 700; text-align: right; }
   .good { margin-top: 10px; font-size: 15px; color: var(--sub); text-align: right; }
   .good b { color: var(--text); font-size: 18px; }
@@ -201,7 +206,7 @@
         <div class="meta" id="pickedMeta"></div>
       </div>
 
-      <div class="row2">
+      <div class="row3">
         <div>
           <label class="f req" for="fQty">생산수량</label>
           <input id="fQty" class="qty" inputmode="numeric" pattern="[0-9]*" placeholder="0">
@@ -210,16 +215,17 @@
           <label class="f" for="fDefect">불량수량</label>
           <input id="fDefect" class="qty" inputmode="numeric" pattern="[0-9]*" placeholder="0">
         </div>
+        <button type="button" class="addbtn" id="btnAdd">＋<br>추가</button>
       </div>
       <div class="good">양품 <b id="goodQty">0</b> 개</div>
 
-      <label class="f" for="fWo">W/O 번호</label>
+      <label class="f" for="fWo">W/O 번호 <small class="opt">(선택 · 추가 누르기 전에 입력)</small></label>
       <input id="fWo" autocomplete="off" placeholder="선택 입력">
 
-      <label class="f" for="fNote">비고</label>
+      <label class="f" for="fNote">비고 <small class="opt">(선택)</small></label>
       <textarea id="fNote" placeholder="특이사항 (선택)"></textarea>
 
-      <button class="btn add" id="btnSubmit">＋ 목록에 추가</button>
+      <button class="btn hidden" id="btnSubmit">수정 저장</button>
       <button class="btn danger hidden" id="btnDelete">이 입력 건 삭제</button>
     </section>
 
@@ -249,7 +255,7 @@
   var URL_ = (CFG.SCRIPT_URL || '').trim();
   var DEMO = !URL_;
   var K = { user: 'wr_user', hist: 'wr_hist', master: 'wr_master', kind: 'wr_kind', step: 'wr_step', cart: 'wr_cart' };
-  var APP_VERSION = 'v7';            // 화면 수정 시 sw.js 의 CACHE 버전과 함께 올리세요
+  var APP_VERSION = 'v7.1';            // 화면 수정 시 sw.js 의 CACHE 버전과 함께 올리세요
   var KEEP_DAYS = 14;
   var MAX_SUGG = 40;
 
@@ -696,8 +702,8 @@
     $('editInfo').textContent = '입력 내역 수정 중 · ' + r.date.slice(5) + ' ' + h.time + ' 입력분';
     $('editBar').classList.remove('hidden');
     $('btnDelete').classList.remove('hidden');
-    $('btnSubmit').textContent = '수정 저장';
-    $('btnSubmit').classList.remove('add');
+    $('btnSubmit').classList.remove('hidden');
+    $('btnAdd').classList.add('hidden');
     $('cartCard').classList.add('hidden');
     renderHistory();
     window.scrollTo(0, 0);
@@ -707,8 +713,8 @@
     editing = null;
     $('editBar').classList.add('hidden');
     $('btnDelete').classList.add('hidden');
-    $('btnSubmit').textContent = '＋ 목록에 추가';
-    $('btnSubmit').classList.add('add');
+    $('btnSubmit').classList.add('hidden');
+    $('btnAdd').classList.remove('hidden');
     $('cartCard').classList.remove('hidden');
     resetForm();
     renderHistory();
@@ -737,7 +743,7 @@
   function renderCart() {
     var ul = $('cartList');
     ul.textContent = '';
-    if (!cart.length) ul.appendChild(el('li', 'empty', '위에서 품목과 수량을 입력하고 [＋ 목록에 추가]를 누르세요.'));
+    if (!cart.length) ul.appendChild(el('li', 'empty', '품목과 수량을 입력하고 수량 옆 [＋ 추가]를 누르세요.'));
     var sumQ = 0, sumD = 0;
     cart.forEach(function (it, i) {
       var li = el('li');
@@ -828,12 +834,12 @@
     });
   });
 
-  // [＋ 목록에 추가] / 수정 모드에서는 [수정 저장]
+  // [수정 저장] (입력 내역 수정 모드)
   $('btnSubmit').addEventListener('click', function () {
+    if (!editing) return;
     var f = readForm();
     if (!f) return;
-
-    if (editing) {                                    // 수정 저장
+    {
       var h = editing;
       f.id = h.record.id; f.worker = h.record.worker;
       h.record = f;
@@ -845,7 +851,12 @@
       window.scrollTo(0, 0);
       return afterSend(h, '수정 완료');
     }
+  });
 
+  // [＋ 추가] 생산·불량 수량 옆 버튼 → 전송할 목록에 추가
+  $('btnAdd').addEventListener('click', function () {
+    var f = readForm();
+    if (!f) return;
     var dup = cart.some(function (it) { return it.itemCode === f.itemCode && it.step === f.step && it.date === f.date; });
     f.id = newId();
     cart.push(f);
@@ -878,8 +889,23 @@
   updateNet();
   if (user) { showForm(); refreshMaster(false); syncPending(); } else { showSetup(false); }
 
+  // 새 버전이 올라오면 자동으로 받아 화면을 한 번 새로고침
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+    var hadController = !!navigator.serviceWorker.controller;
+    var reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadController || reloaded) return;          // 최초 설치 때는 새로고침하지 않음
+      if (editing) return;                             // 수정 중이면 다음 실행 때 반영
+      reloaded = true;
+      window.location.reload();
+    });
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') reg.update().catch(function () {});
+        });
+      }).catch(function () {});
+    });
   }
 })();
 </script>
