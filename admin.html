@@ -155,7 +155,7 @@
         <label class="f" id="fStep"><span>공정</span>
           <select id="step"><option value="">전체</option><option>SMT</option><option>수삽</option><option>기능</option><option>코팅</option></select></label>
         <label class="f" id="fItem"><span>품목코드 · 모델</span><input type="text" id="item" placeholder="일부만 입력해도 됨"></label>
-        <label class="f" id="fWorker"><span>작업자 · 사번</span><input type="text" id="worker" placeholder="이름 또는 사번"></label>
+        <label class="f" id="fWorker"><span>작업자</span><input type="text" id="worker" placeholder="이름 또는 사번"></label>
         <label class="f chk" id="fBad"><input type="checkbox" id="badOnly"> 불량 있는 건만</label>
         <label class="f hidden" id="fGroup"><span>집계 기준</span>
           <select id="group">
@@ -411,13 +411,14 @@
         var note = res.truncated ? ' · 자료가 많아 앞의 ' + fmt(res.rows.length) + '건만 받았습니다. 기간을 줄여 주세요.' : '';
         var src = res.sources && res.sources.length > 1 ? ' · 보관 파일 포함' : '';
         if (v === 'records') {
-          var show = ['작업일자', '공정', '품목코드', '제품군', '모델규격', '작업자', '사원번호', 'W/O번호', '생산수량', '불량수량', '양품수량', '비고', '입력일시', '수정일시'];
+          var show = ['작업일자', '공정', '품목코드', '제품군', '모델규격', '작업자', '생산수량', '불량수량', '양품수량', '비고', '입력일시', '수정일시'];
+          var xl = res.head.filter(function (h) { return HIDE.indexOf(h) < 0; });
           var nums = { '생산수량': 1, '불량수량': 1, '양품수량': 1 };
           setTable({
             cols: show.map(function (h) { return { name: h, num: !!nums[h], bad: h === '불량수량' }; }),
             rows: f.rows.map(function (r) { return show.map(function (h) { return r[H[h]]; }); }),
             total: show.map(function (h, i) { return i === 0 ? '합계' : h === '생산수량' ? t.q : h === '불량수량' ? t.b : h === '양품수량' ? t.g : ''; }),
-            csv: { name: '생산실적_' + from + '_' + to, cols: res.head, rows: f.rows }
+            csv: { name: '생산실적_' + from + '_' + to, cols: xl, rows: f.rows.map(function (r) { return xl.map(function (h) { return r[H[h]]; }); }) }
           });
           $('info').textContent = from + ' ~ ' + to + ' · ' + fmt(f.rows.length) + '건' + (f.rows.length !== res.rows.length ? ' (전체 ' + fmt(res.rows.length) + '건 중 조건 일치)' : '') + src + note;
         } else {
@@ -471,8 +472,11 @@
               ['수정', fmt(rows.filter(function (r) { return r[1] === '수정'; }).length)],
               ['삭제', fmt(rows.filter(function (r) { return r[1] === '삭제'; }).length), rows.some(function (r) { return r[1] === '삭제'; })],
               ['기타', fmt(rows.filter(function (r) { return r[1] !== '수정' && r[1] !== '삭제'; }).length)]]);
-        setTable({ cols: res.head.map(function (h) { return { name: h }; }), rows: rows, total: null,
-                   csv: { name: '변경이력_' + from + '_' + to, cols: res.head, rows: rows } });
+        var keep = res.head.map(function (h, i) { return HIDE.indexOf(h) < 0 ? i : -1; }).filter(function (i) { return i >= 0; });
+        var hh = keep.map(function (i) { return res.head[i]; });
+        rows = rows.map(function (r) { return keep.map(function (i) { return r[i]; }); });
+        setTable({ cols: hh.map(function (h) { return { name: h }; }), rows: rows, total: null,
+                   csv: { name: '변경이력_' + from + '_' + to, cols: hh, rows: rows } });
         $('info').textContent = from + ' ~ ' + to + ' · ' + fmt(rows.length) + '건 (최근 것이 위)';
       });
     }
@@ -480,6 +484,7 @@
   function fail(res) { kpis(null); setTable({ cols: [{ name: '안내' }], rows: [[res.error || '조회하지 못했습니다.']], total: null, csv: null }); $('btnCsv').disabled = true; $('info').textContent = ''; }
 
   var STEPS = ['SMT', '수삽', '기능', '코팅'];
+  var HIDE = ['앱버전', 'W/O번호', '사원번호'];  // 생산실적·변경이력 화면과 엑셀에서 빼는 열 (작업자 현황에는 사원번호 유지)
   function summarize(rows, H, from, to) {
     var g = $('group').value, map = {}, order = [];
     var keyOf = {
@@ -487,11 +492,11 @@
       month: function (r) { return [String(r[H['작업일자']]).slice(0, 7)]; },
       step: function (r) { return [r[H['공정']]]; },
       item: function (r) { return [r[H['품목코드']], r[H['제품군']], r[H['모델규격']]]; },
-      worker: function (r) { return [r[H['작업자']], r[H['사원번호']]]; },
+      worker: function (r) { return [r[H['작업자']]]; },
       pivot: function (r) { return [r[H['작업일자']]]; }
     }[g];
     rows.forEach(function (r) {
-      var key = keyOf(r), k = key.join('|');
+      var key = keyOf(r), k = g === 'worker' ? key[0] + '|' + r[H['사원번호']] : key.join('|');   // 동명이인은 사번으로 구분
       var x = map[k];
       if (!x) { x = map[k] = { key: key, n: 0, q: 0, b: 0, g: 0, p: {} }; order.push(k); }
       var q = Number(r[H['생산수량']]) || 0, b = Number(r[H['불량수량']]) || 0;
@@ -500,7 +505,7 @@
     });
     var list = order.map(function (k) { return map[k]; });
     var T = list.reduce(function (a, x) { a.n += x.n; a.q += x.q; a.b += x.b; a.g += x.g; return a; }, { n: 0, q: 0, b: 0, g: 0 });
-    var keyCols = { date: ['작업일자'], month: ['월'], step: ['공정'], item: ['품목코드', '제품군', '모델규격'], worker: ['작업자', '사원번호'], pivot: ['작업일자'] }[g];
+    var keyCols = { date: ['작업일자'], month: ['월'], step: ['공정'], item: ['품목코드', '제품군', '모델규격'], worker: ['작업자'], pivot: ['작업일자'] }[g];
     var cols, data, total;
     if (g === 'pivot') {
       cols = keyCols.map(function (n) { return { name: n }; })
