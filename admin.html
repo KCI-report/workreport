@@ -81,6 +81,16 @@
   .st.ok { background:#e6f4ea; color:var(--ok); } .st.no { background:#fde8e8; color:var(--err); } .st.wait { background:#fff4e0; color:#b7791f; }
   .empty { padding:40px; text-align:center; color:var(--sub); }
   .more { display:block; margin:10px auto 0; }
+  .addbox { background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-top:10px;
+            display:flex; flex-wrap:wrap; gap:10px 16px; align-items:flex-end; }
+  .addbox .ttl { font-weight:700; color:var(--navy); align-self:center; margin-right:4px; }
+  .addbox .addmsg { align-self:center; font-size:13px; }
+  .addmsg.ok { color:var(--ok); } .addmsg.err { color:var(--err); }
+  td.act { white-space:nowrap; }
+  td.act button { border:1px solid var(--line); background:#fff; border-radius:6px; padding:4px 9px; font-size:12px; cursor:pointer; margin-right:4px; color:var(--navy); }
+  td.act button.del { color:var(--err); border-color:#f3c2c2; }
+  td.act button:hover { background:var(--sel); }
+  td.act button.del:hover { background:#fde8e8; }
   .loading { position:fixed; inset:0; background:rgba(255,255,255,.5); display:flex; align-items:center; justify-content:center; z-index:20; font-weight:700; color:var(--navy); }
 
   @media (max-width: 860px) {
@@ -156,10 +166,18 @@
           <select id="status"><option value="">전체</option><option>허용</option><option>승인대기</option><option>미허용</option></select></label>
         <button class="btn go" type="submit">조회</button>
       </form>
+      <form class="addbox hidden" id="addBox" autocomplete="off">
+        <span class="ttl">작업자 추가</span>
+        <label class="f"><span>이름</span><input type="text" id="addName" maxlength="30"></label>
+        <label class="f"><span>사원번호</span><input type="text" id="addEmp" maxlength="30" placeholder="예: A40212" autocapitalize="characters"></label>
+        <label class="f"><span>비고 (선택)</span><input type="text" id="addNote" maxlength="100" placeholder="부서 등"></label>
+        <button class="btn" type="submit" id="btnAdd">추가</button>
+        <span class="addmsg" id="addMsg"></span>
+      </form>
       <div class="kpis" id="kpis"></div>
       <div class="toolbar">
         <span class="info" id="info"></span>
-        <button class="btn ghost" type="button" id="btnCsv" disabled>엑셀(CSV) 내려받기</button>
+        <button class="btn ghost" type="button" id="btnCsv" disabled>엑셀 내려받기</button>
       </div>
       <div class="grid-wrap"><table id="grid"></table></div>
       <button class="btn ghost more hidden" type="button" id="btnMore">더 보기</button>
@@ -202,8 +220,8 @@
       .then(function (t) {
         var res; try { res = JSON.parse(t); } catch (e) { return { ok: false, error: '서버 응답을 읽을 수 없습니다. 서버가 1.4.0 이상으로 배포됐는지 확인하세요.' }; }
         if (res && res.adminAuth) { clearKey(); showLogin(res.error); }
-        if (res && !res.ok && /입력ID|이름|사원번호/.test(res.error || '') && !res.adminAuth) {
-          res.error = '서버가 1.4.0 이전 버전입니다. Apps Script를 1.4.0으로 갱신하고 새 버전으로 배포하세요.';
+        if (res && !res.ok && res.auth && !res.adminAuth) {          // 작업자 로그인 응답 = 관리자 기능이 없는 옛 서버
+          res.error = '서버가 1.4.0 이전 버전입니다. Apps Script를 최신 코드로 갱신하고 새 버전으로 배포하세요.';
         }
         return res;
       })
@@ -250,6 +268,7 @@
     ['fPeriod', 'fStep', 'fItem', 'fWorker', 'fBad', 'fGroup', 'fStatus'].forEach(function (id) {
       $(id).classList.toggle('hidden', SHOW[v].indexOf(id) < 0);
     });
+    $('addBox').classList.toggle('hidden', v !== 'workers');
     $('fPeriod').querySelector('span').textContent = v === 'history' ? '변경일' : v === 'workers' ? '입력 건수 집계 기간' : '작업일자';
     run();
   }
@@ -317,6 +336,7 @@
   }
   function cell(col, v) {
     var td = el('td', col.num ? 'num' : '');
+    if (col.action) { return actionCell(v); }
     if (col.status) { var s = el('span', 'st ' + (v === '허용' ? 'ok' : v === '미허용' ? 'no' : 'wait'), v); td.appendChild(s); return td; }
     if (col.num && col.pct) { td.textContent = v; return td; }
     if (col.num) { td.textContent = v === '' || v == null ? '' : fmt(v); if (col.bad && Number(v) > 0) td.className = 'num bad'; return td; }
@@ -331,7 +351,7 @@
     table.cols.forEach(function (c, i) {
       var th = el('th', c.num ? 'num' : '', c.name);
       if (sort.col === i) th.appendChild(el('span', 'ar', sort.dir > 0 ? ' ▲' : ' ▼'));
-      th.addEventListener('click', function () { sort = { col: i, dir: sort.col === i ? -sort.dir : (c.num ? -1 : 1) }; draw(); });
+      if (!c.action) th.addEventListener('click', function () { sort = { col: i, dir: sort.col === i ? -sort.dir : (c.num ? -1 : 1) }; draw(); });
       tr.appendChild(th);
     });
     var thead = el('thead'); thead.appendChild(tr); g.appendChild(thead);
@@ -426,7 +446,7 @@
           return true;
         }).map(function (r) {
           var c = cnt[String(r[1]).toUpperCase()] || { n: 0, q: 0, last: '' };
-          return [r[0], r[1], r[2], c.n, c.q, c.last, r[4], r[3], r[5]];
+          return [r[0], r[1], r[2], c.n, c.q, c.last, r[4], r[3], r[5], { name: r[0], emp: r[1], status: r[2] }];
         });
         var all = w.rows;
         kpis([['전체 작업자', fmt(all.length)], ['허용', fmt(all.filter(function (r) { return r[2] === '허용'; }).length)],
@@ -434,9 +454,11 @@
               ['미허용', fmt(all.filter(function (r) { return r[2] === '미허용'; }).length)],
               ['기간 중 입력한 사람', fmt(Object.keys(cnt).length)], ['기간 입력 건수', fmt(rec.ok ? rec.rows.length : 0)]]);
         var cols = [{ name: '이름' }, { name: '사원번호' }, { name: '상태', status: true }, { name: '기간 입력 건수', num: true },
-                    { name: '기간 생산수량', num: true }, { name: '마지막 입력일' }, { name: '최근 로그인' }, { name: '신청일시' }, { name: '비고' }];
+                    { name: '기간 생산수량', num: true }, { name: '마지막 입력일' }, { name: '최근 로그인' }, { name: '신청일시' }, { name: '비고' },
+                    { name: '관리', action: true }];
         setTable({ cols: cols, rows: rows, total: null,
-                   csv: { name: '작업자현황_' + from + '_' + to, cols: cols.map(function (c) { return c.name; }), rows: rows } });
+                   csv: { name: '작업자현황_' + from + '_' + to, cols: cols.slice(0, -1).map(function (c) { return c.name; }),
+                          rows: rows.map(function (r) { return r.slice(0, -1); }) } });
         $('info').textContent = fmt(rows.length) + '명 · 입력 건수는 ' + from + ' ~ ' + to + ' 기준' + (rec.ok ? '' : ' (입력 건수를 불러오지 못함)');
       });
     } else if (v === 'history') {
@@ -505,18 +527,144 @@
                       cols: cols.map(function (c) { return c.name; }), rows: sorted.concat([total]) } });
   }
 
-  // ---------- CSV ----------
+  // ---------- 작업자 추가·삭제·허용 전환 ----------
+  function actionCell(w) {
+    var td = el('td', 'act');
+    if (!w || !w.emp) return td;
+    var toggle = el('button', '', w.status === '허용' ? '미허용으로' : '허용');
+    toggle.type = 'button';
+    toggle.addEventListener('click', function () {
+      var to = w.status === '허용' ? '미허용' : '허용';
+      if (!confirm(w.name + '(' + w.emp + ')을(를) [' + to + '] 상태로 바꿀까요?')) return;
+      workerOp('workerStatus', { emp: w.emp, status: to });
+    });
+    var del = el('button', 'del', '삭제');
+    del.type = 'button';
+    del.addEventListener('click', function () {
+      if (!confirm(w.name + '(' + w.emp + ')을(를) 작업자 명단에서 삭제할까요?\n\n' +
+                   '· 이미 입력된 작업일보 기록은 지워지지 않습니다.\n· 삭제하면 이 사원번호로 로그인할 수 없습니다.\n' +
+                   '· 잠시 막기만 하려면 [미허용으로]를 쓰세요.')) return;
+      workerOp('workerDelete', { emp: w.emp });
+    });
+    td.appendChild(toggle); td.appendChild(del);
+    return td;
+  }
+  function addMsg(text, ok) { var m = $('addMsg'); m.textContent = text || ''; m.className = 'addmsg ' + (ok ? 'ok' : 'err'); }
+  function workerOp(op, extra) {
+    loading(true);
+    return api(op, extra).then(function (res) {
+      loading(false);
+      addMsg(res.ok ? res.message || '처리했습니다.' : res.error, res.ok);
+      if (res.ok) run();
+      return res;
+    });
+  }
+  $('addEmp').addEventListener('input', function () { var p = this.selectionStart; this.value = this.value.toUpperCase(); this.setSelectionRange(p, p); });
+  $('addBox').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var name = $('addName').value.trim(), emp = $('addEmp').value.trim().toUpperCase(), note = $('addNote').value.trim();
+    if (!name || !emp) { addMsg('이름과 사원번호를 입력하세요.', false); return; }
+    if (!confirm(name + '(' + emp + ')을(를) [허용] 상태로 등록할까요?')) return;
+    $('btnAdd').disabled = true;
+    workerOp('workerAdd', { name: name, emp: emp, note: note }).then(function (res) {
+      $('btnAdd').disabled = false;
+      if (res.ok) { $('addName').value = ''; $('addEmp').value = ''; $('addNote').value = ''; $('addName').focus(); }
+    });
+  });
+
+  // ---------- 엑셀(.xlsx) 내려받기: 외부 라이브러리 없이 직접 생성 ----------
+  var crcTable = (function () {
+    var t = [], c, n, k;
+    for (n = 0; n < 256; n++) { c = n; for (k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+    return t;
+  })();
+  function crc32(u8) { var c = 0xFFFFFFFF; for (var i = 0; i < u8.length; i++) c = crcTable[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function zip(files) {                                   // 압축 없이 묶는 ZIP (STORE)
+    var enc = new TextEncoder(), parts = [], central = [], offset = 0;
+    var le = function (n, bytes) { var a = []; for (var i = 0; i < bytes; i++) a.push((n >>> (8 * i)) & 255); return a; };
+    files.forEach(function (f) {
+      var name = enc.encode(f.name), data = enc.encode(f.data), crc = crc32(data);
+      var head = [].concat(le(0x04034b50, 4), le(20, 2), le(0x0800, 2), le(0, 2), le(0, 2), le(0x21, 2),
+                           le(crc, 4), le(data.length, 4), le(data.length, 4), le(name.length, 2), le(0, 2));
+      parts.push(new Uint8Array(head), name, data);
+      central.push([].concat(le(0x02014b50, 4), le(20, 2), le(20, 2), le(0x0800, 2), le(0, 2), le(0, 2), le(0x21, 2),
+                             le(crc, 4), le(data.length, 4), le(data.length, 4), le(name.length, 2), le(0, 2), le(0, 2),
+                             le(0, 2), le(0, 2), le(0, 4), le(offset, 4)), name);
+      offset += head.length + name.length + data.length;
+    });
+    var cdSize = 0, cdParts = [];
+    central.forEach(function (c, i) { if (i % 2 === 0) { var u = new Uint8Array(c); cdParts.push(u); cdSize += u.length; } else { cdParts.push(c); cdSize += c.length; } });
+    var end = new Uint8Array([].concat(le(0x06054b50, 4), le(0, 2), le(0, 2), le(files.length, 2), le(files.length, 2),
+                                       le(cdSize, 4), le(offset, 4), le(0, 2)));
+    return new Blob(parts.concat(cdParts, [end]), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  }
+  function xlsx(sheetName, head, rows) {
+    var esc = function (v) {
+      return String(v).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
+        .replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
+    };
+    var col = function (i) { var s = ''; i++; while (i) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+    var width = head.map(function (h) { return 0; });
+    var len = function (v) { var s = String(v == null ? '' : v), n = 0; for (var i = 0; i < s.length; i++) n += s.charCodeAt(i) > 255 ? 2 : 1; return n; };
+    var cell = function (v, r, c, bold) {
+      var ref = col(c) + (r + 1);
+      if (v == null || v === '') return '';
+      width[c] = Math.max(width[c], len(typeof v === 'number' ? v.toLocaleString('ko-KR') : v));
+      if (typeof v === 'number' && isFinite(v)) return '<c r="' + ref + '" s="' + (bold ? 5 : 2) + '"><v>' + v + '</v></c>';
+      var m = /^(-?\d+(?:\.\d+)?)%$/.exec(String(v));
+      if (m) return '<c r="' + ref + '" s="' + (bold ? 6 : 3) + '"><v>' + (Number(m[1]) / 100) + '</v></c>';
+      return '<c r="' + ref + '" t="inlineStr" s="' + (bold ? 4 : 0) + '"><is><t xml:space="preserve">' + esc(v) + '</t></is></c>';
+    };
+    var sd = '<row r="1">' + head.map(function (h, c) { width[c] = Math.max(width[c], len(h)); return '<c r="' + col(c) + '1" t="inlineStr" s="1"><is><t>' + esc(h) + '</t></is></c>'; }).join('') + '</row>';
+    rows.forEach(function (r, i) {
+      var bold = r[0] === '합계';
+      sd += '<row r="' + (i + 2) + '">' + r.map(function (v, c) { return cell(v, i + 1, c, bold); }).join('') + '</row>';
+    });
+    var last = col(head.length - 1) + (rows.length + 1);
+    var cols = '<cols>' + width.map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + Math.min(Math.max(w + 2, 8), 60) + '" customWidth="1"/>'; }).join('') + '</cols>';
+    var name = String(sheetName).replace(/[\[\]:*?\/\\]/g, '').slice(0, 31) || 'Sheet1';
+    var NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
+    var RNS = 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+    var x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+    return zip([
+      { name: '[Content_Types].xml', data: x + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+        '<Default Extension="xml" ContentType="application/xml"/>' +
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+        '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+        '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>' },
+      { name: '_rels/.rels', data: x + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+      { name: 'xl/workbook.xml', data: x + '<workbook ' + NS + ' ' + RNS + '><sheets><sheet name="' + esc(name) + '" sheetId="1" r:id="rId1"/></sheets>' +
+        '<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">\'' + esc(name.replace(/'/g, "''")) + '\'!$A$1:$' + col(head.length - 1) + '$' + (rows.length + 1) + '</definedName></definedNames></workbook>' },
+      { name: 'xl/_rels/workbook.xml.rels', data: x + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+      { name: 'xl/styles.xml', data: x + '<styleSheet ' + NS + '>' +
+        '<numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0"/><numFmt numFmtId="165" formatCode="0.0%"/></numFmts>' +
+        '<fonts count="2"><font><sz val="11"/><name val="맑은 고딕"/></font><font><b/><sz val="11"/><name val="맑은 고딕"/></font></fonts>' +
+        '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
+        '<fill><patternFill patternType="solid"><fgColor rgb="FFE2E8F0"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+        '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+        '<cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+        '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>' +
+        '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+        '<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+        '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+        '<xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>' +
+        '<xf numFmtId="165" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/></cellXfs>' +
+        '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>' },
+      { name: 'xl/worksheets/sheet1.xml', data: x + '<worksheet ' + NS + ' ' + RNS + '><dimension ref="A1:' + last + '"/>' +
+        '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+        cols + '<sheetData>' + sd + '</sheetData><autoFilter ref="A1:' + last + '"/></worksheet>' }
+    ]);
+  }
   $('btnCsv').addEventListener('click', function () {
     if (!table || !table.csv) return;
-    var q = function (v) {
-      var s = v == null ? '' : String(v);
-      if (typeof v === 'string' && /^[=+\-@]/.test(s)) s = "'" + s;           // 엑셀 수식으로 해석되지 않게
-      return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-    };
-    var lines = [table.csv.cols.map(q).join(',')].concat(table.csv.rows.map(function (r) { return r.map(q).join(','); }));
-    var blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    var blob = xlsx(TITLES[view], table.csv.cols, table.csv.rows);
     var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = table.csv.name + '.csv';
+    a.href = URL.createObjectURL(blob); a.download = table.csv.name + '.xlsx';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
   });
