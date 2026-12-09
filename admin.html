@@ -91,6 +91,20 @@
   td.act button.del { color:var(--err); border-color:#f3c2c2; }
   td.act button:hover { background:var(--sel); }
   td.act button.del:hover { background:#fde8e8; }
+  th.dragover { box-shadow: inset 3px 0 0 var(--navy-2); background:var(--sel); }
+  th[draggable=true] { cursor:grab; }
+  .colpanel { position:absolute; right:0; top:44px; z-index:15; background:#fff; border:1px solid var(--line); border-radius:10px;
+              box-shadow:0 6px 24px rgba(0,0,0,.12); padding:12px; width:300px; max-height:70vh; overflow:auto; }
+  .colpanel .hd { display:flex; align-items:center; margin-bottom:8px; font-weight:700; }
+  .colpanel .hd span { flex:1; }
+  .colpanel .hint2 { font-size:12px; color:var(--sub); margin:0 0 8px; }
+  .colpanel ul { list-style:none; margin:0; padding:0; }
+  .colpanel li { display:flex; align-items:center; gap:6px; padding:6px 4px; border-bottom:1px solid #eef1f5; }
+  .colpanel li label { flex:1; display:flex; align-items:center; gap:8px; cursor:pointer; }
+  .colpanel li button { border:1px solid var(--line); background:#fff; border-radius:6px; width:30px; height:28px; cursor:pointer; color:var(--navy); }
+  .colpanel li button:disabled { opacity:.3; cursor:default; }
+  .colpanel .ft { display:flex; gap:8px; margin-top:10px; }
+  .toolbar { position:relative; }
   .loading { position:fixed; inset:0; background:rgba(255,255,255,.5); display:flex; align-items:center; justify-content:center; z-index:20; font-weight:700; color:var(--navy); }
 
   @media (max-width: 860px) {
@@ -177,7 +191,9 @@
       <div class="kpis" id="kpis"></div>
       <div class="toolbar">
         <span class="info" id="info"></span>
+        <button class="btn ghost" type="button" id="btnCols" disabled>열 설정</button>
         <button class="btn ghost" type="button" id="btnCsv" disabled>엑셀 내려받기</button>
+        <div class="colpanel hidden" id="colPanel"></div>
       </div>
       <div class="grid-wrap"><table id="grid"></table></div>
       <button class="btn ghost more hidden" type="button" id="btnMore">더 보기</button>
@@ -324,7 +340,48 @@
   var table = null;   // { cols:[{name, num, bad, status, total}], rows:[[...]], total:[...]|null, csvName }
   var sort = { col: -1, dir: 1 }, shown = PAGE;
 
-  function setTable(t) { table = t; sort = { col: -1, dir: 1 }; shown = PAGE; draw(); }
+  // ----- 열 순서·표시 설정 (화면별로 이 기기에 저장, 엑셀도 같은 순서) -----
+  var COLKEY = 'wr_admin_cols';
+  var colCfg = (function () { try { return JSON.parse(localStorage.getItem(COLKEY)) || {}; } catch (e) { return {}; } })();
+  function saveCfg() { try { localStorage.setItem(COLKEY, JSON.stringify(colCfg)); } catch (e) {} }
+  function cfgKey() { return view === 'summary' ? 'summary_' + $('group').value : view; }
+  function applyCfg(t) {
+    var names = t.cols.map(function (c) { return c.name; });
+    var cfg = colCfg[t.key] || {};
+    var order = (cfg.order || []).filter(function (n) { return names.indexOf(n) >= 0; });
+    names.forEach(function (n) { if (order.indexOf(n) < 0) order.push(n); });
+    var acts = order.filter(function (n) { return t.cols[names.indexOf(n)].action; });
+    order = order.filter(function (n) { return acts.indexOf(n) < 0; }).concat(acts);          // 관리 버튼 열은 항상 맨 끝
+    var hidden = cfg.hidden || t.hidden || [];
+    t.order = order.map(function (n) { return names.indexOf(n); });
+    t.view = t.order.filter(function (i) { return t.cols[i].action || hidden.indexOf(names[i]) < 0; });
+  }
+  function setCfg(order, hidden) {
+    colCfg[table.key] = { order: order, hidden: hidden }; saveCfg();
+    applyCfg(table); draw(); if (!$('colPanel').classList.contains('hidden')) drawPanel();
+  }
+  function curHidden() {
+    return table.order.filter(function (i) { return table.view.indexOf(i) < 0; }).map(function (i) { return table.cols[i].name; });
+  }
+  function curOrder() { return table.order.map(function (i) { return table.cols[i].name; }); }
+  function moveCol(name, before) {                                     // name 을 before 앞으로 (before 없으면 맨 뒤)
+    var o = curOrder().filter(function (n) { return n !== name; });
+    var at = before ? o.indexOf(before) : o.length;
+    o.splice(at < 0 ? o.length : at, 0, name);
+    setCfg(o, curHidden());
+  }
+  function totalRow() {                                                // 합계 글자는 첫 열에
+    var v = table.view.map(function (i) { return table.total[i]; });
+    var at = v.indexOf('합계');
+    if (at > 0 && (v[0] === '' || v[0] == null)) { v[0] = '합계'; v[at] = ''; }
+    return v;
+  }
+
+  function setTable(t) {
+    t.key = cfgKey(); applyCfg(t);
+    table = t; sort = { col: -1, dir: 1 }; shown = PAGE; draw();
+    if (!$('colPanel').classList.contains('hidden')) drawPanel();
+  }
   function sortedRows() {
     if (sort.col < 0) return table.rows;
     var c = sort.col, d = sort.dir, num = table.cols[c].num;
@@ -346,28 +403,43 @@
   function draw() {
     var g = $('grid'); g.textContent = '';
     $('btnCsv').disabled = !table || !table.rows.length;
+    $('btnCols').disabled = !table || !table.view || table.cols.length < 2;
     if (!table) return;
     var tr = el('tr');
-    table.cols.forEach(function (c, i) {
+    table.view.forEach(function (i) {
+      var c = table.cols[i];
       var th = el('th', c.num ? 'num' : '', c.name);
       if (sort.col === i) th.appendChild(el('span', 'ar', sort.dir > 0 ? ' ▲' : ' ▼'));
-      if (!c.action) th.addEventListener('click', function () { sort = { col: i, dir: sort.col === i ? -sort.dir : (c.num ? -1 : 1) }; draw(); });
+      if (!c.action) {
+        th.title = '누르면 정렬, 끌어서 옮기면 열 순서 변경';
+        th.addEventListener('click', function () { sort = { col: i, dir: sort.col === i ? -sort.dir : (c.num ? -1 : 1) }; draw(); });
+        th.draggable = true;
+        th.addEventListener('dragstart', function (e) { e.dataTransfer.setData('text/plain', c.name); e.dataTransfer.effectAllowed = 'move'; });
+        th.addEventListener('dragover', function (e) { e.preventDefault(); th.classList.add('dragover'); });
+        th.addEventListener('dragleave', function () { th.classList.remove('dragover'); });
+        th.addEventListener('drop', function (e) {
+          e.preventDefault(); th.classList.remove('dragover');
+          var name = e.dataTransfer.getData('text/plain');
+          if (name && name !== c.name) moveCol(name, c.name);
+        });
+      }
       tr.appendChild(th);
     });
     var thead = el('thead'); thead.appendChild(tr); g.appendChild(thead);
     var tb = el('tbody');
     var rows = sortedRows();
     if (!rows.length) {
-      var e = el('tr'), td = el('td', 'empty', '조회된 자료가 없습니다.'); td.colSpan = table.cols.length; e.appendChild(td); tb.appendChild(e);
+      var e = el('tr'), td = el('td', 'empty', '조회된 자료가 없습니다.'); td.colSpan = table.view.length; e.appendChild(td); tb.appendChild(e);
     }
     rows.slice(0, shown).forEach(function (r) {
       var row = el('tr');
-      table.cols.forEach(function (c, i) { row.appendChild(cell(c, r[i])); });
+      table.view.forEach(function (i) { row.appendChild(cell(table.cols[i], r[i])); });
       tb.appendChild(row);
     });
     if (table.total && rows.length) {
       var t = el('tr', 'total');
-      table.cols.forEach(function (c, i) { t.appendChild(cell(c, table.total[i])); });
+      var tv = totalRow();
+      table.view.forEach(function (i, k) { t.appendChild(cell(table.cols[i], tv[k])); });
       tb.appendChild(t);
     }
     g.appendChild(tb);
@@ -375,6 +447,43 @@
     $('btnMore').textContent = '더 보기 (' + fmt(Math.min(shown, rows.length)) + ' / ' + fmt(rows.length) + '행 표시 중)';
   }
   $('btnMore').addEventListener('click', function () { shown += PAGE * 3; draw(); });
+
+  function drawPanel() {
+    var p = $('colPanel'); p.textContent = '';
+    var hd = el('div', 'hd'); hd.appendChild(el('span', '', '열 설정 · ' + (view === 'summary' ? $('group').selectedOptions[0].textContent : TITLES[view])));
+    var x = el('button', 'btn ghost', '닫기'); x.type = 'button'; x.style.padding = '4px 10px';
+    x.addEventListener('click', function () { p.classList.add('hidden'); }); hd.appendChild(x); p.appendChild(hd);
+    p.appendChild(el('p', 'hint2', '▲▼로 순서, 체크로 보이기/숨기기. 엑셀도 이 순서·열 그대로 저장됩니다. 열 제목을 끌어서 옮길 수도 있습니다.'));
+    var ul = el('ul'), order = curOrder().filter(function (n) { return !table.cols[table.cols.map(function (c) { return c.name; }).indexOf(n)].action; });
+    var hidden = curHidden();
+    order.forEach(function (n, k) {
+      var li = el('li'), lb = el('label'), cb = el('input');
+      cb.type = 'checkbox'; cb.checked = hidden.indexOf(n) < 0;
+      cb.addEventListener('change', function () {
+        var h = curHidden().filter(function (x) { return x !== n; });
+        if (!cb.checked) {
+          if (table.view.filter(function (i) { return !table.cols[i].action; }).length <= 1) { cb.checked = true; return; }   // 최소 1열
+          h.push(n);
+        }
+        setCfg(curOrder(), h);
+      });
+      lb.appendChild(cb); lb.appendChild(document.createTextNode(n)); li.appendChild(lb);
+      var up = el('button', '', '▲'), dn = el('button', '', '▼');
+      up.type = dn.type = 'button'; up.title = '위로(왼쪽으로)'; dn.title = '아래로(오른쪽으로)';
+      up.disabled = k === 0; dn.disabled = k === order.length - 1;
+      up.addEventListener('click', function () { moveCol(n, order[k - 1]); });
+      dn.addEventListener('click', function () { moveCol(n, order[k + 2] || null); });
+      li.appendChild(up); li.appendChild(dn); ul.appendChild(li);
+    });
+    p.appendChild(ul);
+    var ft = el('div', 'ft'), rs = el('button', 'btn ghost', '기본값으로'); rs.type = 'button';
+    rs.addEventListener('click', function () { delete colCfg[table.key]; saveCfg(); applyCfg(table); draw(); drawPanel(); });
+    ft.appendChild(rs); p.appendChild(ft);
+  }
+  $('btnCols').addEventListener('click', function () {
+    var p = $('colPanel');
+    if (p.classList.contains('hidden')) { drawPanel(); p.classList.remove('hidden'); } else p.classList.add('hidden');
+  });
 
   function kpis(list) {
     var k = $('kpis'); k.textContent = '';
@@ -411,14 +520,14 @@
         var note = res.truncated ? ' · 자료가 많아 앞의 ' + fmt(res.rows.length) + '건만 받았습니다. 기간을 줄여 주세요.' : '';
         var src = res.sources && res.sources.length > 1 ? ' · 보관 파일 포함' : '';
         if (v === 'records') {
-          var show = ['작업일자', '공정', '품목코드', '제품군', '모델규격', '작업자', '생산수량', '불량수량', '양품수량', '비고', '입력일시', '수정일시'];
-          var xl = res.head.filter(function (h) { return HIDE.indexOf(h) < 0; });
+          var show = ['작업일자', '공정', '품목코드', '제품군', '모델규격', '작업자', '생산수량', '불량수량', '양품수량', '비고', '입력일시', '수정일시', '구분'];
           var nums = { '생산수량': 1, '불량수량': 1, '양품수량': 1 };
           setTable({
             cols: show.map(function (h) { return { name: h, num: !!nums[h], bad: h === '불량수량' }; }),
             rows: f.rows.map(function (r) { return show.map(function (h) { return r[H[h]]; }); }),
             total: show.map(function (h, i) { return i === 0 ? '합계' : h === '생산수량' ? t.q : h === '불량수량' ? t.b : h === '양품수량' ? t.g : ''; }),
-            csv: { name: '생산실적_' + from + '_' + to, cols: xl, rows: f.rows.map(function (r) { return xl.map(function (h) { return r[H[h]]; }); }) }
+            hidden: ['구분'],
+            csv: { name: '생산실적_' + from + '_' + to }
           });
           $('info').textContent = from + ' ~ ' + to + ' · ' + fmt(f.rows.length) + '건' + (f.rows.length !== res.rows.length ? ' (전체 ' + fmt(res.rows.length) + '건 중 조건 일치)' : '') + src + note;
         } else {
@@ -622,7 +731,7 @@
     };
     var sd = '<row r="1">' + head.map(function (h, c) { width[c] = Math.max(width[c], len(h)); return '<c r="' + col(c) + '1" t="inlineStr" s="1"><is><t>' + esc(h) + '</t></is></c>'; }).join('') + '</row>';
     rows.forEach(function (r, i) {
-      var bold = r[0] === '합계';
+      var bold = r.indexOf('합계') >= 0;
       sd += '<row r="' + (i + 2) + '">' + r.map(function (v, c) { return cell(v, i + 1, c, bold); }).join('') + '</row>';
     });
     var last = col(head.length - 1) + (rows.length + 1);
@@ -667,7 +776,12 @@
   }
   $('btnCsv').addEventListener('click', function () {
     if (!table || !table.csv) return;
-    var blob = xlsx(TITLES[view], table.csv.cols, table.csv.rows);
+    var vi = table.view.filter(function (i) { return !table.cols[i].action; });          // 화면에 보이는 열, 보이는 순서 그대로
+    var head = vi.map(function (i) { return table.cols[i].name; });
+    var rows = sortedRows().map(function (r) { return vi.map(function (i) { return r[i]; }); });
+    if (table.total) { var tv = totalRow(); rows.push(table.view.map(function (i, k) { return [i, tv[k]]; })
+                                                 .filter(function (p) { return vi.indexOf(p[0]) >= 0; }).map(function (p) { return p[1]; })); }
+    var blob = xlsx(view === 'summary' ? '집계 ' + $('group').selectedOptions[0].textContent : TITLES[view], head, rows);
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = table.csv.name + '.xlsx';
     document.body.appendChild(a); a.click(); a.remove();
