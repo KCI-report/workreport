@@ -23,6 +23,7 @@
     font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
     font-size: 16px; }
   body { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+  body.tabs { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
   header { background: var(--navy); color: #fff;
     padding: calc(10px + env(safe-area-inset-top)) 16px 14px; display: flex; flex-direction: column; gap: 12px; }
   header .hrow { display: flex; align-items: center; gap: 8px; }
@@ -122,6 +123,7 @@
     background: rgba(26,32,44,.92); color: #fff; padding: 12px 18px; border-radius: 10px; font-size: 15px;
     max-width: 90%; text-align: center; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
   .toast.show { opacity: 1; }
+  body.tabs .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
   .editbar { display: flex; align-items: center; gap: 8px; background: #fffaf0; border: 1px solid #f6ad55;
     color: #7b341e; border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; font-size: 14px; font-weight: 600; }
   .editbar span { flex: 1; }
@@ -152,6 +154,68 @@
   .loginmsg.wait { background: #fffaf0; border-color: #f6ad55; color: #7b341e; }
   .hidden { display: none !important; }
   .hint { font-size: 13px; color: var(--sub); margin-top: 6px; }
+
+  /* 하단 탭 */
+  .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; background: #fff; border-top: 1px solid var(--line);
+    display: grid; grid-template-columns: repeat(4, 1fr); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
+  .tabbar button { border: 0; background: transparent; color: #8a94a6; font: 600 11px inherit; font-family: inherit;
+    display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 0; }
+  .tabbar button svg { width: 24px; height: 24px; }
+  .tabbar button.on { color: var(--navy); }
+
+  /* 전환 버튼 */
+  .seg { display: flex; background: #edf0f4; border-radius: 10px; padding: 3px; gap: 2px; margin-bottom: 10px; }
+  .seg button { flex: 1; border: 0; background: transparent; border-radius: 8px; height: 34px; font: 600 14px inherit;
+    font-family: inherit; color: var(--sub); }
+  .seg button.on { background: #fff; color: var(--navy); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  .seg.sm button { height: 30px; font-size: 13px; }
+  .vhead { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .vhead h2 { margin: 0; flex: 1; }
+  .refresh { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 10px; font: 500 13px inherit;
+    font-family: inherit; color: var(--sub); }
+  .dnav { display: grid; grid-template-columns: 44px 1fr 44px; gap: 6px; margin-bottom: 10px; }
+  .dnav button { border: 1px solid var(--line); background: #fff; border-radius: 10px; font-size: 16px; color: var(--sub); }
+  .dnav input { text-align: center; font-weight: 700; padding: 9px; }
+
+  /* 현황표 */
+  .tbl { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .tbl th { font-size: 12px; font-weight: 600; color: var(--sub); text-align: right; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+  .tbl th:first-child, .tbl td:first-child { text-align: left; }
+  .tbl td { text-align: right; padding: 11px 4px; border-bottom: 1px solid #edf0f4; white-space: nowrap; }
+  .tbl tr.sum td { font-weight: 800; border-bottom: 0; border-top: 2px solid var(--line); }
+  .tbl tr.row { cursor: pointer; }
+  .tbl tr.row td:first-child { font-weight: 700; }
+  .tbl tr.row td:first-child::after { content: " ›"; color: #a0aec0; font-weight: 400; }
+  .tbl tr.row.open td:first-child::after { content: " ⌄"; }
+  .tbl tr.zero td { color: #a0aec0; }
+  .tbl tr.zero td:first-child::after { content: ""; }
+  .tbl td.bad { color: var(--err); }
+  .tbl td small { display: block; font-size: 11px; color: var(--sub); font-weight: 400; }
+  .tbl.compact { font-size: 13px; }
+  .tbl.compact td { padding: 9px 3px; }
+  .tbl tr.sel td { background: #ebf4ff; }
+  .items { list-style: none; margin: 0; padding: 4px 0 8px 10px; background: #f7fafc; }
+  .items li { display: flex; gap: 8px; padding: 6px 4px; font-size: 13px; border-top: 1px solid #edf0f4; }
+  .items li:first-child { border-top: 0; }
+  .items .ic { flex: 1; min-width: 0; }
+  .items .ic b { display: block; font-size: 14px; }
+  .items .ic span { color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .items .iq { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .items .iq em { font-style: normal; color: var(--err); display: block; font-size: 12px; }
+  .up { color: var(--ok); } .down { color: var(--err); }
+
+  /* 월별 막대 */
+  .chart { position: relative; height: 170px; display: flex; align-items: flex-end; gap: 6px; padding: 28px 2px 0;
+    border-bottom: 1px solid var(--line); margin: 6px 0 4px; }
+  .chart .col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; cursor: pointer; position: relative; }
+  .chart .bar { width: 100%; max-width: 34px; background: #9fb3c8; border-radius: 4px 4px 0 0; min-height: 2px; }
+  .chart .col.last .bar, .chart .col.sel .bar { background: var(--navy); }
+  .chart .val { position: absolute; font-size: 11px; font-weight: 700; color: var(--text); white-space: nowrap; transform: translateY(-16px); }
+  .chart .col:last-child .val { right: 0; }
+  .chart .col:first-child .val { left: 0; }
+  .mlabels { display: flex; gap: 6px; padding: 0 2px; margin-bottom: 8px; }
+  .mlabels span { flex: 1; text-align: center; font-size: 11px; color: var(--sub); }
+  .tip { font-size: 13px; color: var(--text); background: #f7fafc; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; min-height: 36px; }
 </style>
 </head>
 <body>
@@ -161,9 +225,6 @@
     <h1><svg width="96" height="34" viewBox="0 0 96 34" role="img" aria-label="작업일보"><rect width="96" height="34" rx="9" fill="#ffffff"></rect><text x="48" y="23" text-anchor="middle" font-family="-apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="16" font-weight="800" fill="#1f3a5f">작업일보</text></svg></h1>
     <span class="who" id="whoLabel"></span>
     <span class="dot" id="netDot" title="통신 상태"></span>
-    <button class="icon-btn" id="btnSettings" aria-label="설정">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"></path></svg>
-    </button>
   </div>
   <div class="stats hidden" id="todayStats">
     <div class="stat"><span>오늘 입력</span><b id="stCount">0</b><small> 건</small></div>
@@ -267,7 +328,47 @@
       <ul class="hist" id="histList"></ul>
     </section>
   </div>
+
+  <!-- 완료: 공정별 현황 -->
+  <div id="doneView" class="hidden">
+    <section class="card">
+      <div class="vhead"><h2>공정별 현황</h2><button type="button" class="refresh" id="doneRefresh">새로고침</button></div>
+      <div class="dnav">
+        <button type="button" id="dPrev" aria-label="전날">◀</button>
+        <input type="date" id="dDate">
+        <button type="button" id="dNext" aria-label="다음날">▶</button>
+      </div>
+      <div class="seg scopeSeg"><button type="button" data-v="all">전체 작업자</button><button type="button" data-v="mine">내 입력</button></div>
+      <table class="tbl" id="doneTbl"></table>
+      <div class="hint" id="doneInfo"></div>
+    </section>
+  </div>
+
+  <!-- 분석: 월별 생산·불량 -->
+  <div id="anaView" class="hidden">
+    <section class="card">
+      <div class="vhead"><h2>월별 생산 · 불량</h2><button type="button" class="refresh" id="anaRefresh">새로고침</button></div>
+      <div class="seg scopeSeg"><button type="button" data-v="all">전체 작업자</button><button type="button" data-v="mine">내 입력</button></div>
+      <div class="seg sm" id="anaStepSeg">
+        <button type="button" data-v="전체">전체</button><button type="button" data-v="SMT">SMT</button>
+        <button type="button" data-v="수삽">수삽</button><button type="button" data-v="기능">기능</button><button type="button" data-v="코팅">코팅</button>
+      </div>
+      <div class="seg sm" id="anaNSeg"><button type="button" data-v="6">최근 6개월</button><button type="button" data-v="12">최근 12개월</button></div>
+      <div class="tip" id="anaTip"></div>
+      <div class="chart" id="anaChart" role="img" aria-label="월별 생산수량 막대"></div>
+      <div class="mlabels" id="anaLabels"></div>
+      <table class="tbl compact" id="anaTbl"></table>
+      <div class="hint" id="anaInfo"></div>
+    </section>
+  </div>
 </main>
+
+<nav class="tabbar hidden" id="tabbar">
+  <button type="button" data-t="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg>홈</button>
+  <button type="button" data-t="done"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16.5 9.5"/></svg>완료</button>
+  <button type="button" data-t="ana"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>분석</button>
+  <button type="button" data-t="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>설정</button>
+</nav>
 
 <footer class="ver" id="verFoot"></footer>
 <div class="toast" id="toast"></div>
@@ -281,7 +382,7 @@
   var URL_ = (CFG.SCRIPT_URL || '').trim();
   var DEMO = !URL_;
   var K = { user: 'wr_user', hist: 'wr_hist', master: 'wr_master', kind: 'wr_kind', step: 'wr_step', cart: 'wr_cart' };
-  var APP_VERSION = '1.0.0';         // 버전 규칙: 큰 변경.기능 추가.수정 (sw.js CACHE 와 같은 번호로)            // 화면 수정 시 sw.js 의 CACHE 버전과 함께 올리세요
+  var APP_VERSION = '1.1.0';         // 버전 규칙: 큰 변경.기능 추가.수정 (sw.js CACHE 와 같은 번호로)            // 화면 수정 시 sw.js 의 CACHE 버전과 함께 올리세요
   var KEEP_DAYS = 14;
   var MAX_SUGG = 40;
 
@@ -385,11 +486,36 @@
 
   function allowedKinds() { return (user && user.kinds && user.kinds.length) ? user.kinds : ['수삽', 'SMT']; }
 
+  // ---------- 하단 탭 ----------
+  var VIEWS = { home: 'formView', done: 'doneView', ana: 'anaView', set: 'setupView' };
+  var tab = 'home';
+  function setTab(t) {
+    tab = t;
+    for (var k in VIEWS) $(VIEWS[k]).classList.toggle('hidden', k !== t);
+    $('todayStats').classList.toggle('hidden', t !== 'home');
+    var logged = !!user;
+    $('tabbar').classList.toggle('hidden', !logged);
+    document.body.classList.toggle('tabs', logged);
+    Array.prototype.forEach.call(document.querySelectorAll('#tabbar button'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-t') === t);
+    });
+    if (t === 'done') openDone();
+    if (t === 'ana') openAna();
+    window.scrollTo(0, 0);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#tabbar button'), function (b) {
+    b.addEventListener('click', function () {
+      var t = b.getAttribute('data-t');
+      if (t === 'set') return showSetup(true);
+      if (t === 'home') return showForm();
+      setTab(t);
+    });
+  });
+
   function showSetup(isEdit, msg) {
-    $('setupView').classList.remove('hidden');
-    $('formView').classList.add('hidden');
-    $('todayStats').classList.add('hidden');
-    $('btnCancelSetup').classList.toggle('hidden', !isEdit);
+    setTab('set');
+    if (!isEdit) { $('tabbar').classList.add('hidden'); document.body.classList.remove('tabs'); }
+    $('btnCancelSetup').classList.add('hidden');
     $('btnReloadMaster').classList.toggle('hidden', !isEdit || DEMO);
     $('btnLogout').classList.toggle('hidden', !isEdit || !user);
     $('setName').value = user ? user.name : (lastTry ? lastTry.name : '');
@@ -402,9 +528,7 @@
     $('whoInfo').textContent = user ? '현재 작업자: ' + user.name + ' (' + user.emp + ')' : '';
   }
   function showForm() {
-    $('setupView').classList.add('hidden');
-    $('formView').classList.remove('hidden');
-    $('todayStats').classList.remove('hidden');
+    setTab('home');
     $('whoLabel').textContent = user ? user.name : '';
     renderKind();
   }
@@ -484,7 +608,6 @@
     }).then(function () { btn.disabled = false; });
   });
   $('btnCancelSetup').addEventListener('click', showForm);
-  $('btnSettings').addEventListener('click', function () { if (user) showSetup(true); });
   $('btnReloadMaster').addEventListener('click', function () { refreshMaster(true); });
   $('btnLogout').addEventListener('click', function () {
     if (unsentCount()) return toast('미전송·목록 ' + unsentCount() + '건이 남아 있습니다. 먼저 전송하거나 지운 뒤 변경하세요.');
@@ -748,7 +871,7 @@
           .then(function () { save(K.hist, hist); renderHistory(); });
       });
     });
-    return chain.then(function () { syncing = false; }, function () { syncing = false; });
+    return chain.then(function () { syncing = false; clearStatCache(); }, function () { syncing = false; });
   }
 
   // ---------- 내 기록 불러오기 (서버에서 본인 사원번호 기록만) ----------
@@ -840,6 +963,7 @@
 
   function startEdit(h) {
     var r = h.record;
+    if (tab !== 'home') showForm();
     editing = h;
     kind = r.kind; save(K.kind, kind);
     if (r.kind === '수삽' && r.step) { step = r.step; save(K.step, step); }
@@ -1021,6 +1145,242 @@
     toast(dup ? '같은 품목이 이미 목록에 있습니다 (추가됨)' : '목록에 추가 (' + cart.length + '건)');
     $('fSearch').focus();                             // 바로 다음 품목 입력
   });
+
+  // ---------- 완료·분석 (서버 집계, 안 되면 폰 기록으로 계산) ----------
+  var STEP_LIST = ['SMT', '수삽', '기능', '코팅'];
+  var scope = load('wr_scope', 'all');
+  var anaStep = load('wr_anaStep', '전체');
+  var anaN = load('wr_anaN', 6);
+  var doneDate = today();
+  var openSteps = {};
+  var statCache = {};               // 'date|n' → { res, t }
+  var anaSel = null;
+
+  function pct(bad, qty) { return qty ? (bad / qty * 100).toFixed(1) + '%' : '-'; }
+  function shiftDate(d, n) {
+    var x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + n);
+    return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+  }
+  function monthList(n) {
+    var out = [], d = new Date(); d.setDate(1);
+    for (var i = n - 1; i >= 0; i--) {
+      var x = new Date(d.getFullYear(), d.getMonth() - i, 1);
+      out.push(x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'));
+    }
+    return out;
+  }
+
+  // 폰에 있는 본인 기록(최근 14일)으로 같은 형식의 집계를 만듦 — 시험 모드·오프라인·구버전 서버용
+  function localStats(date, n) {
+    var day = {}, mons = {};
+    var months = monthList(n);
+    months.forEach(function (m) { mons[m] = {}; });
+    hist.forEach(function (h) {
+      if (h.deleted || h.op === 'delete') return;
+      var r = h.record, st = r.step || r.kind, q = r.qty || 0, b = r.defect || 0;
+      if (r.date === date) {
+        var x = day[st] || (day[st] = { n: 0, qty: 0, bad: 0, items: {} });
+        x.n++; x.qty += q; x.bad += b;
+        var it = x.items[r.itemCode] || (x.items[r.itemCode] = { c: r.itemCode, s: specOf(r), n: 0, qty: 0, bad: 0 });
+        it.n++; it.qty += q; it.bad += b;
+      }
+      var m = mons[String(r.date).slice(0, 7)];
+      if (m) { var y = m[st] || (m[st] = { n: 0, qty: 0, bad: 0 }); y.n++; y.qty += q; y.bad += b; }
+    });
+    Object.keys(day).forEach(function (k) {
+      day[k].items = Object.keys(day[k].items).map(function (c) { return day[k].items[c]; })
+        .sort(function (a, b) { return b.qty - a.qty; });
+    });
+    return { ok: true, local: true, allowAll: false, date: date,
+             day: { mine: day }, months: months.map(function (m) { return { m: m, mine: mons[m], all: null }; }) };
+  }
+  function specOf(r) {
+    var x = index[r.kind] && index[r.kind][r.itemCode];
+    return x ? (x.s || x.g || '') : '';
+  }
+
+  function getStats(date, n, force) {
+    var key = date + '|' + n, c = statCache[key];
+    if (!force && c && Date.now() - c.t < 60000) return Promise.resolve(c.res);
+    if (DEMO) return Promise.resolve(localStats(date, n));
+    return call({ action: 'stats', date: date, months: n }).then(function (res) {
+      if (res && res.ok && res.months) { statCache[key] = { res: res, t: Date.now() }; return res; }
+      var r = localStats(date, n);
+      r.why = res && !res.auth && /입력ID|알 수 없는 요청/.test(res.error || '')
+        ? '서버가 1.1.0 이전 버전이라 폰에 있는 본인 기록(최근 ' + KEEP_DAYS + '일)으로만 계산했습니다.'
+        : (res && res.error) || '';
+      return r;
+    }).catch(function () {
+      var r = localStats(date, n);
+      r.why = '서버에 연결할 수 없어 폰에 있는 본인 기록(최근 ' + KEEP_DAYS + '일)으로 계산했습니다.';
+      return r;
+    });
+  }
+  function clearStatCache() { statCache = {}; }
+
+  function pickScope(res) {
+    var useAll = scope === 'all' && res.allowAll && res.day.all;
+    Array.prototype.forEach.call(document.querySelectorAll('.scopeSeg'), function (g) {
+      g.classList.toggle('hidden', !res.allowAll);
+      Array.prototype.forEach.call(g.querySelectorAll('button'), function (b) {
+        b.classList.toggle('on', b.getAttribute('data-v') === (useAll ? 'all' : 'mine'));
+      });
+    });
+    return useAll ? 'all' : 'mine';
+  }
+  function infoText(res, sc) {
+    if (res.local) return (res.why ? res.why + ' ' : '') + (DEMO ? '시험 모드: 폰에 저장된 입력 기준' : '');
+    return (sc === 'all' ? '전체 작업자 합계' : '내 입력만') + ' · ' + res.at + ' 기준 (시트에 저장된 건만 집계)';
+  }
+
+  // ---- 완료: 공정별 현황 ----
+  function openDone(force) {
+    $('dDate').value = doneDate;
+    $('dNext').disabled = doneDate >= today();
+    $('doneInfo').textContent = '불러오는 중…';
+    var want = doneDate;
+    getStats(doneDate, anaN, force).then(function (res) { if (want === doneDate && tab === 'done') renderDone(res); });
+  }
+  function renderDone(res) {
+    var sc = pickScope(res);
+    var data = res.day[sc] || {};
+    var t = $('doneTbl');
+    t.textContent = '';
+    var hr = el('tr');
+    ['공정', '건수', '생산', '불량', '불량률'].forEach(function (h) { hr.appendChild(el('th', '', h)); });
+    t.appendChild(hr);
+    var tot = { n: 0, qty: 0, bad: 0 };
+    STEP_LIST.concat(Object.keys(data).filter(function (k) { return STEP_LIST.indexOf(k) < 0; })).forEach(function (st) {
+      var x = data[st] || { n: 0, qty: 0, bad: 0, items: [] };
+      tot.n += x.n; tot.qty += x.qty; tot.bad += x.bad;
+      var tr = el('tr', x.n ? 'row' + (openSteps[st] ? ' open' : '') : 'row zero');
+      tr.appendChild(el('td', '', st));
+      tr.appendChild(el('td', '', x.n ? fmt(x.n) : '-'));
+      tr.appendChild(el('td', '', x.n ? fmt(x.qty) : '-'));
+      tr.appendChild(el('td', x.bad ? 'bad' : '', x.n ? fmt(x.bad) : '-'));
+      tr.appendChild(el('td', '', x.n ? pct(x.bad, x.qty) : '-'));
+      t.appendChild(tr);
+      if (!x.n) return;
+      tr.addEventListener('click', function () { openSteps[st] = !openSteps[st]; renderDone(res); });
+      if (openSteps[st]) {
+        var sub = el('tr'), td = el('td');
+        td.colSpan = 5; td.style.padding = '0';
+        var ul = el('ul', 'items');
+        (x.items || []).forEach(function (it) {
+          var li = el('li'), ic = el('div', 'ic'), iq = el('div', 'iq');
+          ic.appendChild(el('b', '', it.c));
+          if (it.s) ic.appendChild(el('span', '', it.s));
+          iq.appendChild(document.createTextNode(fmt(it.qty) + '개' + (it.n > 1 ? ' · ' + it.n + '건' : '')));
+          if (it.bad) iq.appendChild(el('em', '', '불량 ' + fmt(it.bad) + ' (' + pct(it.bad, it.qty) + ')'));
+          li.appendChild(ic); li.appendChild(iq); ul.appendChild(li);
+        });
+        td.appendChild(ul); sub.appendChild(td); t.appendChild(sub);
+      }
+    });
+    var sr = el('tr', 'sum');
+    ['합계', tot.n ? fmt(tot.n) : '-', tot.n ? fmt(tot.qty) : '-', tot.n ? fmt(tot.bad) : '-', tot.n ? pct(tot.bad, tot.qty) : '-']
+      .forEach(function (v, i) { sr.appendChild(el('td', i === 3 && tot.bad ? 'bad' : '', v)); });
+    t.appendChild(sr);
+    $('doneInfo').textContent = (tot.n ? '공정을 누르면 품목별 수량이 보입니다. ' : '이 날짜에 입력된 생산이 없습니다. ') + infoText(res, sc);
+  }
+  $('dPrev').addEventListener('click', function () { doneDate = shiftDate(doneDate, -1); openSteps = {}; openDone(); });
+  $('dNext').addEventListener('click', function () { if (doneDate < today()) { doneDate = shiftDate(doneDate, 1); openSteps = {}; openDone(); } });
+  $('dDate').addEventListener('change', function () { if (this.value) { doneDate = this.value > today() ? today() : this.value; openSteps = {}; openDone(); } });
+  $('doneRefresh').addEventListener('click', function () { openDone(true); });
+
+  // ---- 분석: 월별 생산·불량 ----
+  function openAna(force) {
+    segOn('anaStepSeg', anaStep); segOn('anaNSeg', String(anaN));
+    $('anaInfo').textContent = '불러오는 중…';
+    getStats(doneDate, anaN, force).then(function (res) { if (tab === 'ana') renderAna(res); });
+  }
+  function segOn(id, v) {
+    Array.prototype.forEach.call($(id).querySelectorAll('button'), function (b) { b.classList.toggle('on', b.getAttribute('data-v') === v); });
+  }
+  function sumOf(o, st) {
+    var r = { n: 0, qty: 0, bad: 0 };
+    Object.keys(o || {}).forEach(function (k) {
+      if (st !== '전체' && k !== st) return;
+      r.n += o[k].n; r.qty += o[k].qty; r.bad += o[k].bad;
+    });
+    return r;
+  }
+  function renderAna(res) {
+    var sc = pickScope(res);
+    var rows = res.months.map(function (x) { return { m: x.m, d: x[sc] || {}, s: sumOf(x[sc], anaStep) }; });
+    var max = Math.max.apply(null, rows.map(function (r) { return r.s.qty; }).concat([1]));
+    if (anaSel === null || !rows.some(function (r) { return r.m === anaSel; })) anaSel = rows[rows.length - 1].m;
+
+    // 막대 (생산수량, 한 축)
+    var ch = $('anaChart'), lb = $('anaLabels');
+    ch.textContent = ''; lb.textContent = '';
+    rows.forEach(function (r, i) {
+      var col = el('div', 'col' + (r.m === anaSel ? ' sel' : '') + (i === rows.length - 1 ? ' last' : ''));
+      var bar = el('div', 'bar');
+      bar.style.height = Math.max(r.s.qty / max * 100, r.s.qty ? 2 : 0) + '%';
+      if (r.m === anaSel && r.s.qty) {
+        var v = el('div', 'val', fmt(r.s.qty));
+        v.style.bottom = bar.style.height; col.appendChild(v);
+      }
+      col.appendChild(bar);
+      col.addEventListener('click', function () { anaSel = r.m; renderAna(res); });
+      ch.appendChild(col);
+      lb.appendChild(el('span', '', rows.length > 6 ? String(Number(r.m.slice(5))) : Number(r.m.slice(5)) + '월'));
+    });
+    var cur = rows.filter(function (r) { return r.m === anaSel; })[0];
+    $('anaTip').textContent = cur.m.replace('-', '년 ') + '월 · ' + (anaStep === '전체' ? '전체 공정' : anaStep) +
+      ' · 생산 ' + fmt(cur.s.qty) + ' · 불량 ' + fmt(cur.s.bad) + ' (' + pct(cur.s.bad, cur.s.qty) + ')';
+
+    // 표 (최근 달이 위)
+    var t = $('anaTbl');
+    t.textContent = '';
+    var hr = el('tr');
+    var heads = anaStep === '전체' ? ['월'].concat(STEP_LIST, ['합계']) : ['월', '생산', '불량', '불량률', '전월 대비'];
+    heads.forEach(function (h) { hr.appendChild(el('th', '', h)); });
+    t.appendChild(hr);
+    rows.slice().reverse().forEach(function (r, i, arr) {
+      var tr = el('tr', r.m === anaSel ? 'sel' : '');
+      tr.appendChild(el('td', '', r.m.slice(2).replace('-', '.')));
+      if (anaStep === '전체') {
+        STEP_LIST.concat(['전체']).forEach(function (st) {
+          var x = st === '전체' ? r.s : sumOf(r.d, st);
+          var td = el('td', '', x.qty ? fmt(x.qty) : '-');
+          if (st === '전체') td.style.fontWeight = '800';
+          if (x.qty) td.appendChild(el('small', '', '불량 ' + pct(x.bad, x.qty)));
+          tr.appendChild(td);
+        });
+      } else {
+        var prev = arr[i + 1];
+        tr.appendChild(el('td', '', r.s.qty ? fmt(r.s.qty) : '-'));
+        tr.appendChild(el('td', r.s.bad ? 'bad' : '', r.s.qty ? fmt(r.s.bad) : '-'));
+        tr.appendChild(el('td', '', pct(r.s.bad, r.s.qty)));
+        var dd = '-', cls = '';
+        if (i === 0) { dd = '진행 중'; }
+        else if (prev && prev.s.qty && r.s.qty) {
+          var g = (r.s.qty - prev.s.qty) / prev.s.qty * 100;
+          dd = (g > 0 ? '▲ ' : g < 0 ? '▼ ' : '') + Math.abs(g).toFixed(1) + '%'; cls = g > 0 ? 'up' : g < 0 ? 'down' : '';
+        }
+        tr.appendChild(el('td', cls, dd));
+      }
+      tr.addEventListener('click', function () { anaSel = r.m; renderAna(res); });
+      t.appendChild(tr);
+    });
+    var thisMonth = rows[rows.length - 1].m;
+    $('anaInfo').textContent = '막대 = 생산수량, 표의 작은 글씨 = 불량률. ' + thisMonth.slice(5) * 1 + '월은 오늘까지 합계입니다. ' + infoText(res, sc);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.scopeSeg button'), function (b) {
+    b.addEventListener('click', function () {
+      scope = b.getAttribute('data-v'); save('wr_scope', scope);
+      if (tab === 'done') openDone(); else openAna();
+    });
+  });
+  Array.prototype.forEach.call($('anaStepSeg').querySelectorAll('button'), function (b) {
+    b.addEventListener('click', function () { anaStep = b.getAttribute('data-v'); save('wr_anaStep', anaStep); openAna(); });
+  });
+  Array.prototype.forEach.call($('anaNSeg').querySelectorAll('button'), function (b) {
+    b.addEventListener('click', function () { anaN = Number(b.getAttribute('data-v')); save('wr_anaN', anaN); anaSel = null; openAna(); });
+  });
+  $('anaRefresh').addEventListener('click', function () { openAna(true); });
 
   // ---------- 통신 상태 ----------
   function updateNet() { $('netDot').classList.toggle('off', !navigator.onLine); }
