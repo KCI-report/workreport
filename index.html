@@ -397,7 +397,7 @@
   var DEMO = !URL_;
   var K = { user: 'wr_user', hist: 'wr_hist', master: 'wr_master', kind: 'wr_kind', step: 'wr_step', cart: 'wr_cart',
             notices: 'wr_notices', seen: 'wr_noticeSeen' };
-  var APP_VERSION = '1.2.0';         // 버전 규칙: 큰 변경.기능 추가.수정 (sw.js CACHE 와 같은 번호로)            // 화면 수정 시 sw.js 의 CACHE 버전과 함께 올리세요
+  var APP_VERSION = '1.3.0';         // 버전 규칙: 큰 변경.기능 추가.수정 (sw.js CACHE 와 같은 번호로)            // 화면 수정 시 sw.js 의 CACHE 버전과 함께 올리세요
   var KEEP_DAYS = 14;
   var MAX_SUGG = 40;
 
@@ -506,7 +506,7 @@
     master.ss.forEach(function (x) { x.h = (x.c + ' ' + x.g + ' ' + x.s + ' ' + x.k).toLowerCase(); index['수삽'][x.c] = x; });
     master.smt.forEach(function (x) { x.h = (x.c + ' ' + x.g + ' ' + x.s).toLowerCase(); index['SMT'][x.c] = x; });
     var info = master.ss.length
-      ? '품목 목록: 수삽 ' + fmt(master.ss.length) + '건 · SMT ' + fmt(master.smt.length) + '건'
+      ? '품목 목록: 수삽 ' + fmt(master.ss.length) + '건 · SMT ' + fmt(master.smt.length) + '건' + (master.date ? ' (' + master.date + ' 기준)' : '')
       : '품목 목록이 아직 없습니다.';
     $('masterInfo').textContent = info;
   }
@@ -519,9 +519,16 @@
       if (res.server) $('verInfo').textContent = '앱 버전: ' + APP_VERSION + ' · 서버 버전: ' + res.server;
       if (res.notices) { notices = res.notices; save(K.notices, notices); renderNotices(); }
       lastConfigAt = Date.now();
-      if (res.same) return;
-      master = { ver: res.ver, ss: res.ss || [], smt: res.smt || [] };
-      save(K.master, { ver: master.ver, ss: master.ss.map(strip), smt: master.smt.map(strip) });
+      if (res.same) {
+        if (res.masterDate !== undefined && res.masterDate !== master.date) {
+          master.date = res.masterDate;
+          save(K.master, { ver: master.ver, date: master.date, ss: master.ss.map(strip), smt: master.smt.map(strip) });
+          buildIndex();
+        }
+        return;
+      }
+      master = { ver: res.ver, date: res.masterDate || '', ss: res.ss || [], smt: res.smt || [] };
+      save(K.master, { ver: master.ver, date: master.date, ss: master.ss.map(strip), smt: master.smt.map(strip) });
       buildIndex();
       if (force) toast('품목 목록을 갱신했습니다.');
     }).catch(function () { /* 오프라인: 저장된 목록 사용 */ });
