@@ -155,6 +155,19 @@
   .hidden { display: none !important; }
   .hint { font-size: 13px; color: var(--sub); margin-top: 6px; }
 
+  /* 공지 */
+  .notices { margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .notice { display: flex; gap: 10px; align-items: flex-start; background: #ebf4ff; border: 1px solid #bee3f8;
+    border-radius: 12px; padding: 11px 12px; }
+  .notice .nl { flex: 0 0 auto; font-size: 11px; font-weight: 800; color: #fff; background: var(--navy-2);
+    border-radius: 5px; padding: 3px 6px; margin-top: 1px; }
+  .notice .nt { flex: 1; min-width: 0; font-size: 14px; line-height: 1.5; white-space: pre-line; word-break: break-word; color: #1a365d; }
+  .notice .nt small { display: block; font-size: 12px; color: var(--sub); margin-top: 2px; }
+  .notice .nx { flex: 0 0 auto; border: 0; background: transparent; color: #718096; font-size: 18px; padding: 0 2px; line-height: 1; }
+  .notice.imp { background: #fff5f5; border-color: #feb2b2; }
+  .notice.imp .nl { background: var(--err); }
+  .notice.imp .nt { color: #742a2a; }
+
   /* 하단 탭 */
   .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; background: #fff; border-top: 1px solid var(--line);
     display: grid; grid-template-columns: repeat(4, 1fr); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
@@ -234,6 +247,7 @@
 </header>
 
 <main>
+  <div class="notices hidden" id="noticeBox"></div>
   <div class="banner hidden" id="demoBanner">
     시험 모드입니다. 서버 주소(config.js)가 비어 있어 입력 내용이 이 폰에만 저장됩니다.
   </div>
@@ -381,8 +395,9 @@
   var CFG = window.APP_CONFIG || {};
   var URL_ = (CFG.SCRIPT_URL || '').trim();
   var DEMO = !URL_;
-  var K = { user: 'wr_user', hist: 'wr_hist', master: 'wr_master', kind: 'wr_kind', step: 'wr_step', cart: 'wr_cart' };
-  var APP_VERSION = '1.1.0';         // 버전 규칙: 큰 변경.기능 추가.수정 (sw.js CACHE 와 같은 번호로)            // 화면 수정 시 sw.js 의 CACHE 버전과 함께 올리세요
+  var K = { user: 'wr_user', hist: 'wr_hist', master: 'wr_master', kind: 'wr_kind', step: 'wr_step', cart: 'wr_cart',
+            notices: 'wr_notices', seen: 'wr_noticeSeen' };
+  var APP_VERSION = '1.2.0';         // 버전 규칙: 큰 변경.기능 추가.수정 (sw.js CACHE 와 같은 번호로)            // 화면 수정 시 sw.js 의 CACHE 버전과 함께 올리세요
   var KEEP_DAYS = 14;
   var MAX_SUGG = 40;
 
@@ -449,6 +464,39 @@
     });
   }
 
+  // ---------- 공지 (시트 '공지' 탭) ----------
+  var notices = load(K.notices, []);
+  var seen = load(K.seen, []);
+  var lastConfigAt = 0;
+  function renderNotices() {
+    var box = $('noticeBox');
+    box.textContent = '';
+    var t = today();
+    var list = (user ? notices : []).filter(function (n) {
+      if (n.to && t > n.to) return false;                        // 폰에 남은 지난 공지
+      return n.level === '중요' || seen.indexOf(n.id) < 0;
+    });
+    list.forEach(function (n) {
+      var imp = n.level === '중요';
+      var d = el('div', 'notice' + (imp ? ' imp' : ''));
+      d.appendChild(el('span', 'nl', imp ? '중요' : '공지'));
+      var tx = el('div', 'nt', n.text);
+      if (n.to) tx.appendChild(el('small', '', '~ ' + n.to.slice(5).replace('-', '/') + '까지'));
+      d.appendChild(tx);
+      if (!imp) {
+        var x = el('button', 'nx', '✕');
+        x.type = 'button';
+        x.setAttribute('aria-label', '공지 닫기');
+        x.addEventListener('click', function () {
+          seen.push(n.id); seen = seen.slice(-50); save(K.seen, seen); renderNotices();
+        });
+        d.appendChild(x);
+      }
+      box.appendChild(d);
+    });
+    box.classList.toggle('hidden', !list.length || tab === 'set');
+  }
+
   // ---------- 품목 목록 ----------
   var master = load(K.master, { ver: '', ss: [], smt: [] });
   var index = { '수삽': {}, 'SMT': {} };
@@ -469,6 +517,8 @@
       if (!res.ok) { if (!res.auth) toast(res.error || '품목 목록을 받지 못했습니다.'); return; }
       if (res.kinds && user) { user.kinds = res.kinds; save(K.user, user); renderKind(); }
       if (res.server) $('verInfo').textContent = '앱 버전: ' + APP_VERSION + ' · 서버 버전: ' + res.server;
+      if (res.notices) { notices = res.notices; save(K.notices, notices); renderNotices(); }
+      lastConfigAt = Date.now();
       if (res.same) return;
       master = { ver: res.ver, ss: res.ss || [], smt: res.smt || [] };
       save(K.master, { ver: master.ver, ss: master.ss.map(strip), smt: master.smt.map(strip) });
@@ -499,6 +549,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('#tabbar button'), function (b) {
       b.classList.toggle('on', b.getAttribute('data-t') === t);
     });
+    renderNotices();
     if (t === 'done') openDone();
     if (t === 'ana') openAna();
     window.scrollTo(0, 0);
@@ -1387,7 +1438,9 @@
   window.addEventListener('online', function () { updateNet(); syncPending(); refreshMaster(false); });
   window.addEventListener('offline', updateNet);
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible') syncPending().then(function () { loadMine(false); });
+    if (document.visibilityState !== 'visible') return;
+    syncPending().then(function () { loadMine(false); });
+    if (Date.now() - lastConfigAt > 5 * 60000) refreshMaster(false);       // 공지·품목 목록 확인 (5분에 한 번)
   });
   setInterval(syncPending, 30000);
 
