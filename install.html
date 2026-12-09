@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3a5f">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>작업일보 앱 설치</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f3f5f8; color: #1a202c;
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    padding: 0 0 calc(24px + env(safe-area-inset-bottom)); }
+  header { background: #1f3a5f; color: #fff; padding: calc(18px + env(safe-area-inset-top)) 18px 18px; display: flex; align-items: center; gap: 12px; }
+  header img { width: 48px; height: 48px; border-radius: 11px; }
+  header h1 { font-size: 20px; margin: 0; }
+  header p { margin: 2px 0 0; font-size: 13px; opacity: .85; }
+  main { max-width: 520px; margin: 0 auto; padding: 14px; }
+  .card { background: #fff; border-radius: 14px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  h2 { font-size: 17px; margin: 0 0 10px; }
+  .btn { display: block; text-align: center; text-decoration: none; background: #1f3a5f; color: #fff;
+    border-radius: 12px; padding: 16px; font-size: 18px; font-weight: 700; margin: 6px 0 4px; }
+  .btn.ghost { background: #e2e8f0; color: #1a202c; font-size: 16px; }
+  ol { margin: 8px 0 0; padding-left: 22px; line-height: 1.65; font-size: 15px; }
+  li { margin-bottom: 6px; }
+  b.k { background: #edf2f7; border-radius: 5px; padding: 1px 6px; font-weight: 700; }
+  .warn { background: #fff5f5; border: 1px solid #feb2b2; color: #c53030; border-radius: 10px; padding: 12px; font-size: 15px; }
+  .note { font-size: 13px; color: #5a6474; margin-top: 8px; line-height: 1.5; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <img src="icon-180.png" alt="">
+  <div>
+    <h1>작업일보 앱 설치</h1>
+    <p>한국컴퓨터 생산관리</p>
+  </div>
+</header>
+
+<main>
+  <!-- 카카오톡·네이버 등 앱 안 브라우저로 열린 경우 -->
+  <div class="card warn hidden" id="inapp">
+    지금은 다른 앱 안의 브라우저로 열려 있어 설치가 되지 않습니다.<br>
+    화면의 <b>⋯</b> 또는 공유 메뉴에서 <b>Safari로 열기</b>를 누른 뒤 다시 진행하세요.
+  </div>
+
+  <!-- 아이폰 -->
+  <section class="card" id="ios">
+    <h2>아이폰 — 설치 파일로 설치</h2>
+    <a class="btn" href="workreport.mobileconfig">① 설치 파일 받기</a>
+    <ol>
+      <li>위 버튼을 누르고, 안내 창이 뜨면 <b class="k">허용</b> 또는 <b class="k">다운로드</b>를 누릅니다.</li>
+      <li><b>"프로파일이 다운로드됨"</b>이 뜨면 <b class="k">닫기</b>를 누릅니다.<br>
+          <span class="note">이 창 대신 다운로드만 된 경우: Safari 주소창 옆 <b>↓(다운로드)</b> → 받은 파일을 누릅니다. 또는 <b>파일</b> 앱 → <b>다운로드</b> 폴더에서 파일을 누릅니다.</span></li>
+      <li><b>설정</b> 앱을 엽니다. 맨 위 이름 아래의 <b class="k">프로파일이 다운로드됨</b>을 누릅니다.<br>
+          <span class="note">안 보이면 설정 → 일반 → VPN 및 기기 관리</span></li>
+      <li>오른쪽 위 <b class="k">설치</b> → 아이폰 암호 입력 → <b class="k">설치</b> → <b class="k">완료</b></li>
+      <li>홈 화면의 <b>작업일보</b> 아이콘을 눌러 이름·사원번호로 로그인합니다.</li>
+    </ol>
+    <p class="note">파일을 받은 뒤 8분 안에 설정에서 설치하지 않으면 자동으로 지워집니다. 그 경우 ①부터 다시 하세요.<br>
+    "확인되지 않음" 안내는 회사에서 직접 만든 파일이라 나오는 것이며, 설치해도 됩니다.</p>
+  </section>
+
+  <section class="card" id="ios2">
+    <h2>설치 파일이 안 될 때 — 홈 화면에 추가</h2>
+    <ol>
+      <li>아래 버튼으로 앱 화면을 <b>Safari</b>에서 엽니다.</li>
+      <li>하단 가운데 <b class="k">공유(□↑)</b> 버튼을 누릅니다.</li>
+      <li>아래로 내려 <b class="k">홈 화면에 추가</b> → <b class="k">추가</b>를 누릅니다.</li>
+    </ol>
+    <a class="btn ghost" href="./">앱 화면 열기</a>
+  </section>
+
+  <!-- 안드로이드 -->
+  <section class="card hidden" id="android">
+    <h2>갤럭시(안드로이드) 설치</h2>
+    <ol>
+      <li>아래 버튼으로 앱 화면을 <b>크롬(Chrome)</b>에서 엽니다.</li>
+      <li>오른쪽 위 <b class="k">⋮</b> 메뉴 → <b class="k">앱 설치</b> 또는 <b class="k">홈 화면에 추가</b>를 누릅니다.</li>
+      <li>홈 화면의 <b>작업일보</b> 아이콘으로 실행합니다.</li>
+    </ol>
+    <a class="btn" href="./">앱 화면 열기</a>
+  </section>
+
+  <p class="note" style="text-align:center">문의: 생산관리팀</p>
+</main>
+
+<script>
+  (function () {
+    var ua = navigator.userAgent || '';
+    var isAndroid = /Android/i.test(ua);
+    var isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var inApp = /KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\//i.test(ua);
+    if (inApp) document.getElementById('inapp').classList.remove('hidden');
+    if (isAndroid) {
+      document.getElementById('android').classList.remove('hidden');
+      document.getElementById('ios').classList.add('hidden');
+      document.getElementById('ios2').classList.add('hidden');
+    } else if (!isIOS) {
+      document.getElementById('android').classList.remove('hidden');   // PC 등: 모두 표시
+    }
+  })();
+</script>
+</body>
+</html>
