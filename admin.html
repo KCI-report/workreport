@@ -27,10 +27,12 @@
   .btn.wide { width:100%; padding:12px; font-size:15px; }
   .btn.ghost { background:#fff; color:var(--navy); border:1px solid var(--line); font-weight:600; }
   .btn:disabled { opacity:.5; cursor:default; }
+  .login .ver { margin-top:14px; font-size:12px; color:#9aa5b4; text-align:center; }
   .msg { margin-top:12px; color:var(--err); min-height:20px; }
 
   /* 상단 */
   header { background:var(--navy); color:#fff; display:flex; align-items:center; gap:12px; padding:10px 18px; position:sticky; top:0; z-index:10; }
+  .badge, header .btn { white-space:nowrap; flex:0 0 auto; }
   .badge { background:#fff; color:var(--navy); font-weight:800; border-radius:8px; padding:5px 10px; font-size:14px; }
   header .title { font-weight:700; font-size:16px; }
   header .sp { flex:1; }
@@ -116,7 +118,9 @@
     .kpis { grid-template-columns:repeat(3, minmax(0,1fr)); }
     .cond .go { margin-left:0; width:100%; }
     .grid-wrap { max-height:none; }
-    header .meta { display:none; }
+    header { gap:8px; padding:10px 12px; }
+    header .title, header .sp { display:none; }
+    header .meta { flex:1; min-width:0; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   }
 </style>
 </head>
@@ -133,6 +137,7 @@
     <label class="keep"><input type="checkbox" id="keep"> 이 기기에서 로그인 유지 (공용 PC에서는 끄세요)</label>
     <button class="btn wide" type="submit" id="btnLogin">로그인</button>
     <div class="msg" id="loginMsg"></div>
+    <div class="ver" id="loginVer"></div>
   </form>
 </div>
 
@@ -205,6 +210,7 @@
 <script>
 (function () {
   'use strict';
+  var ADMIN_VERSION = '1.4.5';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
   var SCRIPT_URL = (window.APP_CONFIG && window.APP_CONFIG.SCRIPT_URL) || '';
   var KEY = 'wr_admin_key';
   var PAGE = 300;
@@ -236,6 +242,9 @@
       .then(function (t) {
         var res; try { res = JSON.parse(t); } catch (e) { return { ok: false, error: '서버 응답을 읽을 수 없습니다. 서버가 1.4.0 이상으로 배포됐는지 확인하세요.' }; }
         if (res && res.adminAuth) { clearKey(); showLogin(res.error); }
+        if (res && !res.ok && res.error === '알 수 없는 요청입니다.') {   // 서버가 이 기능을 모름 = 서버 갱신 필요
+          res.error = '서버(' + (res.server || '현재 배포본') + ')에 이 기능이 없습니다. Apps Script를 최신 Code.gs(1.4.1 이상)로 바꾸고 [배포 관리 → 편집 → 새 버전]으로 배포하세요.';
+        }
         if (res && !res.ok && res.auth && !res.adminAuth) {          // 작업자 로그인 응답 = 관리자 기능이 없는 옛 서버
           res.error = '서버가 1.4.0 이전 버전입니다. Apps Script를 최신 코드로 갱신하고 새 버전으로 배포하세요.';
         }
@@ -251,7 +260,7 @@
   }
   function showApp(res) {
     $('loginView').classList.add('hidden'); $('appView').classList.remove('hidden');
-    $('serverInfo').textContent = '서버 ' + (res.server || '-') + ' · 오늘 ' + (res.today || kst());
+    $('serverInfo').textContent = '관리자 ' + ADMIN_VERSION + ' · 서버 ' + (res.server || '-') + ' · 오늘 ' + (res.today || kst());
     setView(view);
   }
   $('loginForm').addEventListener('submit', function (e) {
@@ -789,6 +798,7 @@
   });
 
   // ---------- 시작 ----------
+  $('loginVer').textContent = '관리자 페이지 ' + ADMIN_VERSION;
   if (!SCRIPT_URL) { showLogin('config.js에 서버 주소(SCRIPT_URL)가 없습니다.'); }
   else if (getKey()) {
     api('ping').then(function (res) { if (res.ok) showApp(res); else showLogin(res.adminAuth ? res.error : res.error); });
