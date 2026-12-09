@@ -23,13 +23,21 @@
     font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
     font-size: 16px; }
   body { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
-  header { position: sticky; top: 0; z-index: 5; background: var(--navy); color: #fff;
-    padding: calc(12px + env(safe-area-inset-top)) 16px 12px; display: flex; align-items: center; gap: 10px; }
-  header h1 { font-size: 19px; margin: 0; flex: 1; letter-spacing: -0.3px; }
+  header { background: var(--navy); color: #fff;
+    padding: calc(10px + env(safe-area-inset-top)) 16px 14px; display: flex; flex-direction: column; gap: 12px; }
+  header .hrow { display: flex; align-items: center; gap: 8px; }
+  header h1 { margin: 0; flex: 1; display: flex; align-items: center; line-height: 0; }
   header .who { font-size: 14px; opacity: .9; }
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .stat { background: rgba(255,255,255,.12); border-radius: 10px; padding: 8px 10px; }
+  .stat span { display: block; font-size: 12px; opacity: .85; }
+  .stat b { font-size: 21px; font-weight: 800; }
+  .stat small { font-size: 12px; }
+  .stat b.bad { color: #fbd38d; }
   .dot { width: 9px; height: 9px; border-radius: 50%; background: #68d391; display: inline-block; }
   .dot.off { background: #fc8181; }
-  .icon-btn { background: transparent; border: 0; color: #fff; font-size: 22px; padding: 4px 6px; }
+  .icon-btn { width: 44px; height: 44px; margin-right: -10px; background: transparent; border: 0; color: #fff;
+    display: flex; align-items: center; justify-content: center; }
   main { padding: 14px 14px 0; max-width: 560px; margin: 0 auto; }
   .banner { background: #fffaf0; border: 1px solid #f6e05e; color: #744210; border-radius: 10px;
     padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
@@ -43,15 +51,20 @@
   input:focus, textarea:focus { outline: 2px solid var(--navy-2); border-color: transparent; }
   textarea { min-height: 60px; resize: vertical; }
 
-  .kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .kind { border: 2px solid var(--line); background: #fff; border-radius: 12px; padding: 14px 8px;
-    font-size: 20px; font-weight: 700; color: var(--sub); font-family: inherit; }
-  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
-  .step { border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 11px 4px;
-    font-size: 16px; color: var(--text); font-family: inherit; }
-  .step.on { background: #ebf4ff; border: 2px solid var(--ss); color: var(--ss); font-weight: 700; }
-  .kind.on[data-k="수삽"] { background: var(--ss); border-color: var(--ss); color: #fff; }
-  .kind.on[data-k="SMT"]  { background: var(--smt); border-color: var(--smt); color: #fff; }
+  .procs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .proc { height: 46px; border: 1px solid var(--line); background: #fff; border-radius: 10px;
+    font-size: 16px; font-weight: 500; color: #4a5568; font-family: inherit; }
+  .proc.on { background: var(--navy); border-color: var(--navy); color: #fff; font-weight: 700; }
+  .daterow { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 48px;
+    margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; }
+  .daterow span { font-size: 13px; color: var(--sub); white-space: nowrap; }
+  .daterow input { border: 0; width: auto; padding: 0; background: transparent; font-weight: 700; font-size: 16px;
+    text-align: right; min-width: 0; }
+  .daterow input:focus { outline: none; }
+  .subrow { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
+  .subrow .good { margin-top: 0; }
+  .linkbtn { border: 0; background: transparent; padding: 8px 0; color: var(--navy); font: 500 14px inherit;
+    font-family: inherit; }
 
   .search { position: relative; }
   .searchrow { display: flex; gap: 8px; }
@@ -137,7 +150,6 @@
   .loginmsg { background: #fff5f5; border: 1px solid #feb2b2; color: var(--err); border-radius: 10px;
     padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
   .loginmsg.wait { background: #fffaf0; border-color: #f6ad55; color: #7b341e; }
-  .kinds.one { grid-template-columns: 1fr; }
   .hidden { display: none !important; }
   .hint { font-size: 13px; color: var(--sub); margin-top: 6px; }
 </style>
@@ -145,10 +157,19 @@
 <body>
 
 <header>
-  <h1>작업일보</h1>
-  <span class="who" id="whoLabel"></span>
-  <span class="dot" id="netDot" title="통신 상태"></span>
-  <button class="icon-btn" id="btnSettings" aria-label="설정">⚙︎</button>
+  <div class="hrow">
+    <h1><svg width="96" height="34" viewBox="0 0 96 34" role="img" aria-label="작업일보"><rect width="96" height="34" rx="9" fill="#ffffff"></rect><text x="48" y="23" text-anchor="middle" font-family="-apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="16" font-weight="800" fill="#1f3a5f">작업일보</text></svg></h1>
+    <span class="who" id="whoLabel"></span>
+    <span class="dot" id="netDot" title="통신 상태"></span>
+    <button class="icon-btn" id="btnSettings" aria-label="설정">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"></path></svg>
+    </button>
+  </div>
+  <div class="stats hidden" id="todayStats">
+    <div class="stat"><span>오늘 입력</span><b id="stCount">0</b><small> 건</small></div>
+    <div class="stat"><span>생산</span><b id="stQty">0</b></div>
+    <div class="stat"><span>불량</span><b id="stBad" class="bad">0</b></div>
+  </div>
 </header>
 
 <main>
@@ -181,19 +202,13 @@
         <span id="editInfo"></span>
         <button type="button" id="btnCancelEdit">취소</button>
       </div>
-      <label class="f first req">구분</label>
-      <div class="kinds">
-        <button type="button" class="kind" data-k="수삽">수삽</button>
-        <button type="button" class="kind" data-k="SMT">SMT</button>
+      <div class="procs" id="procBox">
+        <button type="button" class="proc" data-k="SMT" data-s="SMT">SMT</button>
+        <button type="button" class="proc" data-k="수삽" data-s="수삽">수삽</button>
+        <button type="button" class="proc" data-k="수삽" data-s="기능">기능</button>
+        <button type="button" class="proc" data-k="수삽" data-s="코팅">코팅</button>
       </div>
-      <div class="steps hidden" id="stepBox">
-        <button type="button" class="step" data-s="수삽">수삽</button>
-        <button type="button" class="step" data-s="기능">기능</button>
-        <button type="button" class="step" data-s="코팅">코팅</button>
-      </div>
-
-      <label class="f req" for="fDate">작업일자</label>
-      <input id="fDate" type="date">
+      <label class="daterow" for="fDate"><span>작업일자</span><input id="fDate" type="date"></label>
 
       <label class="f req" for="fSearch">품목코드</label>
       <div class="search" id="searchBox">
@@ -224,13 +239,16 @@
         </div>
         <button type="button" class="addbtn" id="btnAdd">＋<br>추가</button>
       </div>
-      <div class="good">양품 <b id="goodQty">0</b> 개</div>
-
-      <label class="f" for="fWo">W/O 번호 <small class="opt">(선택 · 추가 누르기 전에 입력)</small></label>
-      <input id="fWo" autocomplete="off" placeholder="선택 입력">
-
-      <label class="f" for="fNote">비고 <small class="opt">(선택)</small></label>
-      <textarea id="fNote" placeholder="특이사항 (선택)"></textarea>
+      <label class="f" for="fNote">비고</label>
+      <input id="fNote" autocomplete="off" placeholder="불량 사유 등 특이사항 (선택)">
+      <div class="subrow">
+        <button type="button" class="linkbtn" id="btnWo">＋ W/O 번호 입력</button>
+        <div class="good">양품 <b id="goodQty">0</b> 개</div>
+      </div>
+      <div class="hidden" id="woBox">
+        <label class="f" for="fWo">W/O 번호</label>
+        <input id="fWo" autocomplete="off" placeholder="선택 입력">
+      </div>
 
       <button class="btn hidden" id="btnSubmit">수정 저장</button>
       <button class="btn danger hidden" id="btnDelete">이 입력 건 삭제</button>
@@ -263,7 +281,7 @@
   var URL_ = (CFG.SCRIPT_URL || '').trim();
   var DEMO = !URL_;
   var K = { user: 'wr_user', hist: 'wr_hist', master: 'wr_master', kind: 'wr_kind', step: 'wr_step', cart: 'wr_cart' };
-  var APP_VERSION = 'v11';            // 화면 수정 시 sw.js 의 CACHE 버전과 함께 올리세요
+  var APP_VERSION = '1.0.0';         // 버전 규칙: 큰 변경.기능 추가.수정 (sw.js CACHE 와 같은 번호로)            // 화면 수정 시 sw.js 의 CACHE 버전과 함께 올리세요
   var KEEP_DAYS = 14;
   var MAX_SUGG = 40;
 
@@ -370,6 +388,7 @@
   function showSetup(isEdit, msg) {
     $('setupView').classList.remove('hidden');
     $('formView').classList.add('hidden');
+    $('todayStats').classList.add('hidden');
     $('btnCancelSetup').classList.toggle('hidden', !isEdit);
     $('btnReloadMaster').classList.toggle('hidden', !isEdit || DEMO);
     $('btnLogout').classList.toggle('hidden', !isEdit || !user);
@@ -385,6 +404,7 @@
   function showForm() {
     $('setupView').classList.add('hidden');
     $('formView').classList.remove('hidden');
+    $('todayStats').classList.remove('hidden');
     $('whoLabel').textContent = user ? user.name : '';
     renderKind();
   }
@@ -496,41 +516,50 @@
   });
 
   function curStep() { return kind === 'SMT' ? 'SMT' : step; }
-  function renderStep() {
-    $('stepBox').classList.toggle('hidden', kind !== '수삽');
-    Array.prototype.forEach.call(document.querySelectorAll('.step'), function (b) {
-      b.classList.toggle('on', b.getAttribute('data-s') === step);
-    });
-  }
-  Array.prototype.forEach.call(document.querySelectorAll('.step'), function (b) {
-    b.addEventListener('click', function () { step = b.getAttribute('data-s'); save(K.step, step); renderStep(); });
-  });
 
+  // 공정 버튼 4개: SMT / 수삽 / 기능 / 코팅 (기능·코팅은 수삽 코드 사용)
   function renderKind() {
     var allow = allowedKinds();
     if (kind && allow.indexOf(kind) < 0) { kind = ''; save(K.kind, kind); }
-    if (!kind && allow.length === 1) { kind = allow[0]; save(K.kind, kind); }
-    Array.prototype.forEach.call(document.querySelectorAll('.kind'), function (b) {
-      var k = b.getAttribute('data-k');
-      b.classList.toggle('on', k === kind);
+    Array.prototype.forEach.call(document.querySelectorAll('.proc'), function (b) {
+      var k = b.getAttribute('data-k'), st = b.getAttribute('data-s');
+      b.classList.toggle('on', k === kind && (k === 'SMT' || st === step));
       b.classList.toggle('hidden', allow.indexOf(k) < 0);
     });
-    document.querySelector('.kinds').classList.toggle('one', allow.length === 1);
-    $('fSearch').placeholder = !kind ? '구분을 먼저 선택하세요'
+    $('fSearch').placeholder = !kind ? '공정을 먼저 선택하세요'
                              : textKbd ? '모델·규격 검색 (예: G100 040)'
                              : '코드 숫자 입력 (예: 5832)';
-    renderStep();
   }
-  Array.prototype.forEach.call(document.querySelectorAll('.kind'), function (b) {
+  Array.prototype.forEach.call(document.querySelectorAll('.proc'), function (b) {
     b.addEventListener('click', function () {
-      var k = b.getAttribute('data-k');
-      if (k === kind) return;
+      var k = b.getAttribute('data-k'), st = b.getAttribute('data-s');
+      var kindChanged = k !== kind;
       kind = k; save(K.kind, kind);
-      clearPick();
+      if (k === '수삽') { step = st; save(K.step, step); }
+      if (kindChanged) clearPick();                  // 수삽 ↔ SMT 는 코드 목록이 달라 다시 선택
       renderKind();
-      $('fSearch').focus();
+      if (kindChanged) $('fSearch').focus();
     });
   });
+
+  // W/O 번호 입력칸 펼치기
+  function showWo(show) {
+    $('woBox').classList.toggle('hidden', !show);
+    $('btnWo').classList.toggle('hidden', show);
+  }
+  $('btnWo').addEventListener('click', function () { showWo(true); $('fWo').focus(); });
+
+  // 상단 오늘 현황 (본인 기록 중 작업일자가 오늘인 건)
+  function renderStats() {
+    var t = today(), n = 0, q = 0, d = 0;
+    hist.forEach(function (h) {
+      if (h.deleted || !h.record || h.record.date !== t) return;
+      n++; q += Number(h.record.qty) || 0; d += Number(h.record.defect) || 0;
+    });
+    $('stCount').textContent = fmt(n);
+    $('stQty').textContent = fmt(q);
+    $('stBad').textContent = fmt(d);
+  }
 
   // ---------- 품목코드 검색 ----------
   function search(q) {
@@ -656,6 +685,7 @@
     });
     var waiting = hist.filter(function (h) { return h.status === 'pending' || h.status === 'error'; }).length;
     $('pendingInfo').textContent = waiting ? '미전송 ' + waiting + '건' : (list.length ? '누르면 수정' : '');
+    renderStats();
   }
 
   // ---------- 전송 ----------
@@ -783,6 +813,7 @@
   function resetForm() {
     clearPick();
     $('fWo').value = ''; $('fQty').value = ''; $('fDefect').value = ''; $('fNote').value = '';
+    showWo(false);
     updateGood();
   }
 
@@ -818,6 +849,7 @@
     clearPick();
     pick(item);
     $('fWo').value = r.wo || '';
+    showWo(!!r.wo);
     $('fQty').value = String(r.qty);
     $('fDefect').value = r.defect ? String(r.defect) : '';
     $('fNote').value = r.note || '';
