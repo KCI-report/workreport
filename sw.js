@@ -1,6 +1,6 @@
 // 앱 화면을 폰에 저장해 통신이 끊겨도 열리게 합니다.
 // 화면을 수정해 다시 올릴 때는 아래 버전을 index.html 의 APP_VERSION 과 같게 올려주세요.
-const CACHE = 'workreport-1.3.2';
+const CACHE = 'workreport-1.3.3';
 const ASSETS = [
   './', './index.html', './config.js', './manifest.webmanifest',
   './icon-180.png', './icon-192.png', './icon-512.png'
