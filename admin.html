@@ -170,7 +170,7 @@
 <body>
 
 <!-- 로그인 -->
-<div class="login" id="loginView">
+<div class="login hidden" id="loginView">
   <form class="box" id="loginForm">
     <span class="badge">작업일보</span>
     <h1>관리자 조회</h1>
@@ -268,7 +268,7 @@
 <script>
 (function () {
   'use strict';
-  var ADMIN_VERSION = '1.6.1';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
+  var ADMIN_VERSION = '1.6.3';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
   var SCRIPT_URL = (window.APP_CONFIG && window.APP_CONFIG.SCRIPT_URL) || '';
   var KEY = 'wr_admin_key';
   var PAGE = 300;
@@ -317,7 +317,15 @@
     $('loginMsg').textContent = msg || ''; $('pw').value = ''; $('pw').focus();
   }
   function showApp(res) {
+    openApp();
+    applyPing(res);
+  }
+  function openApp() {   // 본 화면 열기 (자동 로그인은 서버 응답을 기다리지 않고 바로 열고, 비밀번호가 틀리면 api()가 로그인 화면으로 돌림)
+    var first = $('appView').classList.contains('hidden');
     $('loginView').classList.add('hidden'); $('appView').classList.remove('hidden');
+    if (first) setView(view);
+  }
+  function applyPing(res) {
     var cb = $('capBox'); cb.textContent = '';
     ((res.capacity && res.capacity.warnings) || []).forEach(function (w) {
       var d = el('div', 'capwarn ' + (w.level === '위험' ? 'danger' : 'warn'));
@@ -325,7 +333,6 @@
       cb.appendChild(d);
     });
     $('serverInfo').textContent = '관리자 ' + ADMIN_VERSION + ' · 서버 ' + (res.server || '-') + ' · 오늘 ' + (res.today || kst());
-    setView(view);
   }
   $('loginForm').addEventListener('submit', function (e) {
     e.preventDefault();
@@ -867,8 +874,8 @@
   });
 
   // ---------- 재고 조회 ----------
-  // 사무실 PC 수집 프로그램이 평일 09:00 · 14:00 · 17:00 에 ERP 재고를 올림
-  var STOCK_SLOTS = [9, 14, 17], STOCK_GRACE_MIN = 30;
+  // 사무실 PC 수집 프로그램이 평일 14:00 · 17:00 에 ERP 재고를 올림
+  var STOCK_SLOTS = [14, 17], STOCK_GRACE_MIN = 30;
   var WD = ['일', '월', '화', '수', '목', '금', '토'];
   var stkLast = null;   // 마지막 목록 결과 (목록으로 돌아가기용)
   function wall(s) { return new Date(String(s).replace(' ', 'T') + ':00Z'); }      // 'yyyy-MM-dd HH:mm' → 한국 시각 그대로
@@ -905,7 +912,7 @@
       var d1 = el('div', 'stk-warn danger');
       d1.appendChild(el('b', '', '수집 실패 ')); d1.appendChild(document.createTextNode(wallText(wall(res.err.at)) + ' · ' + (res.err.msg || '')));
       w.appendChild(d1);
-    } else if (at && exp && at < exp) {
+    } else if (at && exp && at < exp && !(res.skip && wall(res.skip) >= exp)) {   // 건너뛴 회차는 안내 안 함
       w.appendChild(el('div', 'stk-warn', '예정된 ' + wallText(exp) + ' 수집이 아직 반영되지 않았습니다. 사무실 PC가 켜져 있는지, 잠기지 않았는지, ERP에 로그인돼 있는지 확인하세요. (공휴일에는 이 안내가 나올 수 있습니다.)'));
     }
   }
@@ -922,7 +929,7 @@
     stkLoading = api('stockAll').then(function (res) {
       stkLoading = null;
       if (!res.ok) { st.textContent = ''; showStkErr(res.error || '재고를 받지 못했습니다.'); return; }
-      STK = { at: res.at, up: res.up, n: res.n, err: res.err, rows: res.rows || [], t: Date.now() };
+      STK = { at: res.at, up: res.up, n: res.n, err: res.err, skip: res.skip, rows: res.rows || [], t: Date.now() };
       stkSave();
       st.textContent = '';
       stockMeta(STK);
@@ -1027,7 +1034,12 @@
   $('loginVer').textContent = '관리자 페이지 ' + ADMIN_VERSION;
   if (!SCRIPT_URL) { showLogin('config.js에 서버 주소(SCRIPT_URL)가 없습니다.'); }
   else if (getKey()) {
-    api('ping').then(function (res) { if (res.ok) showApp(res); else showLogin(res.adminAuth ? res.error : res.error); });
+    $('serverInfo').textContent = '관리자 ' + ADMIN_VERSION + ' · 서버 확인 중… · 오늘 ' + kst();
+    openApp();
+    api('ping').then(function (res) {
+      if (res.ok) applyPing(res);
+      else if (!res.adminAuth) $('serverInfo').textContent = '관리자 ' + ADMIN_VERSION + ' · 서버 연결 실패 · 오늘 ' + kst();
+    });
   } else showLogin('');
 })();
 </script>
