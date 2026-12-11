@@ -111,6 +111,26 @@
   .capwarn.warn { background:#fffbeb; border:1px solid #f6d58e; color:#7b5a10; }
   .capwarn.danger { background:#fff5f5; border:1px solid #feb2b2; color:#9b2c2c; }
   .capwarn b { margin-right:6px; }
+  .mcard { background:#fff; border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin-bottom:12px; }
+  .mcard h3 { margin:0 0 10px; font-size:15px; }
+  .mcard .row { display:flex; gap:24px; flex-wrap:wrap; color:var(--sub); }
+  .mcard .row b { color:var(--text); font-size:16px; margin-left:6px; }
+  .drop { display:block; border:2px dashed #b6c3d4; border-radius:12px; background:#f8fafc; padding:36px 20px; text-align:center; cursor:pointer;
+          color:var(--sub); transition:background .15s, border-color .15s; margin-bottom:12px; }
+  .drop b { display:block; color:var(--navy); font-size:16px; margin-bottom:6px; }
+  .drop.over { background:var(--sel); border-color:var(--navy-2); }
+  .mstatus { min-height:22px; margin-bottom:10px; font-weight:600; }
+  .mstatus.err { color:var(--err); } .mstatus.ok { color:var(--ok); }
+  .ptable { border-collapse:collapse; width:auto; min-width:420px; margin:6px 0 12px; }
+  .ptable th, .ptable td { padding:8px 14px; border-bottom:1px solid #eef1f5; text-align:right; position:static; cursor:default; }
+  .ptable th:first-child, .ptable td:first-child { text-align:left; }
+  .ptable td.add { color:var(--ok); font-weight:700; } .ptable td.del { color:var(--err); font-weight:700; }
+  details { margin:6px 0; } summary { cursor:pointer; color:var(--navy); font-weight:600; }
+  .codes { font-family:Consolas, monospace; font-size:12px; color:var(--sub); line-height:1.7; padding:6px 0 0 14px; word-break:break-all; }
+  .mnote { font-size:13px; color:var(--sub); margin:8px 0 14px; }
+  .mwarn { background:#fffbeb; border:1px solid #f6d58e; color:#7b5a10; border-radius:8px; padding:8px 12px; margin:8px 0; font-size:13px; }
+  .mcur-at { margin-top:8px; font-size:13px; color:var(--sub); }
+  .mcur-at b { color:var(--text); }
   /* 재고 조회 (폰에서 보기 좋게) */
   .stk { max-width:760px; }
   .stk-at { background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:10px; display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 10px; }
@@ -203,6 +223,7 @@
       <div class="grp">관리</div>
       <button data-v="workers">작업자 현황</button>
       <button data-v="history">변경 이력</button>
+      <button data-v="master">품목 업데이트</button>
     </nav>
     <main>
       <div id="capBox"></div>
@@ -216,6 +237,16 @@
           <button class="btn" type="submit">조회</button>
         </form>
         <div id="stkOut"></div>
+      </div>
+      <div class="hidden" id="masterView">
+        <div class="mcard"><h3>현재 품목 목록</h3><div class="row" id="mCur">불러오는 중…</div><div class="mcur-at" id="mCurAt"></div></div>
+        <label class="drop" id="drop">
+          <b>여기에 파일을 끌어다 놓으세요</b>
+          또는 눌러서 파일 선택 · <u>LS산전 전체모델 구성 LIST</u> (.xlsb / .xlsx)
+          <input type="file" id="mFile" accept=".xlsb,.xlsx,.xls" class="hidden">
+        </label>
+        <div class="mstatus" id="mStatus"></div>
+        <div id="mPreview"></div>
       </div>
       <div id="stdView">
       <form class="cond" id="cond">
@@ -268,7 +299,7 @@
 <script>
 (function () {
   'use strict';
-  var ADMIN_VERSION = '1.6.3';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
+  var ADMIN_VERSION = '1.7.0';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
   var SCRIPT_URL = (window.APP_CONFIG && window.APP_CONFIG.SCRIPT_URL) || '';
   var KEY = 'wr_admin_key';
   var PAGE = 300;
@@ -350,7 +381,7 @@
 
   // ---------- 화면 전환 ----------
   var view = location.hash === '#stock' ? 'stock' : 'records';   // admin.html#stock 으로 열면 재고 조회부터
-  var TITLES = { records: '생산실적 조회', summary: '집계 조회', workers: '작업자 현황', history: '변경 이력', stock: '재고 조회' };
+  var TITLES = { records: '생산실적 조회', summary: '집계 조회', workers: '작업자 현황', history: '변경 이력', stock: '재고 조회', master: '품목 업데이트' };
   var SHOW = {
     records: ['fPeriod', 'fStep', 'fItem', 'fWorker', 'fBad'],
     summary: ['fPeriod', 'fStep', 'fItem', 'fWorker', 'fBad', 'fGroup'],
@@ -361,11 +392,13 @@
     view = v;
     Array.prototype.forEach.call($('menu').querySelectorAll('button'), function (b) { b.classList.toggle('on', b.getAttribute('data-v') === v); });
     $('viewTitle').textContent = TITLES[v];
-    var isS = v === 'stock';
+    var isS = v === 'stock', isM = v === 'master';
     $('stockView').classList.toggle('hidden', !isS);
-    $('stdView').classList.toggle('hidden', isS);
+    $('masterView').classList.toggle('hidden', !isM);
+    $('stdView').classList.toggle('hidden', isS || isM);
     try { history.replaceState(null, '', isS ? '#stock' : location.pathname + location.search); } catch (e) {}
     if (isS) { stockOpen(); return; }
+    if (isM) { openMaster(); return; }
     ['fPeriod', 'fStep', 'fItem', 'fWorker', 'fBad', 'fGroup', 'fStatus'].forEach(function (id) {
       $(id).classList.toggle('hidden', SHOW[v].indexOf(id) < 0);
     });
@@ -872,6 +905,153 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
   });
+
+  // ---------- 품목 업데이트 (전모델 구성 LIST 파일 끌어놓기) ----------
+  // .xlsb 읽기용 SheetJS(Apache-2.0). GitHub에 같이 올린 파일을 처음 쓸 때만 불러오고, 없으면 공식 배포 주소에서
+  var XLSX_URLS = ['xlsx.full.min.js', 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'];
+  var MASTER_HEADS = ['양산 모델', 'SMT반제품', '제품군', '고객향', '모델 규격'];
+  var mData = null, mFileName = '', mCurrent = null;
+
+  function mStatus(t, cls) { var m = $('mStatus'); m.textContent = t || ''; m.className = 'mstatus ' + (cls || ''); }
+  function showCurrent(c) {
+    mCurrent = c; var r = $('mCur'); r.textContent = '';
+    [['기준일', c.date || '-'], ['수삽 품목', fmt(c.ss) + '건'], ['SMT 품목', fmt(c.smt) + '건']].forEach(function (x) {
+      var sp = el('span', '', x[0]); sp.appendChild(el('b', '', x[1])); r.appendChild(sp);
+    });
+    var a = $('mCurAt'); a.textContent = '';
+    a.appendChild(document.createTextNode('마지막 업데이트 '));
+    a.appendChild(el('b', '', c.at || '-'));
+    if (c.by) a.appendChild(document.createTextNode(' · ' + c.by));
+  }
+  function openMaster() {
+    api('masterInfo').then(function (res) {
+      if (res.ok) showCurrent(res.current);
+      else $('mCur').textContent = /알 수 없는 요청/.test(res.error || '') ? '서버가 이 기능을 지원하지 않습니다. 최신 Code.gs(1.8.0)로 바꾸고 새 버전으로 배포하세요.' : (res.error || '현재 목록을 불러오지 못했습니다.');
+    });
+  }
+  function loadXlsx() {
+    return new Promise(function (resolve, reject) {
+      if (window.XLSX) return resolve(window.XLSX);
+      var i = 0;
+      (function next() {
+        if (i >= XLSX_URLS.length) return reject();
+        var sc = document.createElement('script');
+        sc.src = XLSX_URLS[i++];
+        sc.onload = function () { window.XLSX ? resolve(window.XLSX) : next(); };
+        sc.onerror = next;
+        document.head.appendChild(sc);
+      })();
+    });
+  }
+  function cellText(v) {
+    if (v == null) return '';
+    if (typeof v === 'number') return Number.isInteger(v) ? String(v) : String(v);
+    return String(v).trim();
+  }
+  function extractMaster(X, wb) {
+    var names = wb.SheetNames.slice();
+    var pref = names.indexOf('전모델구성');
+    var order = pref >= 0 ? ['전모델구성'] : names.filter(function (n) { return n.indexOf('단종') < 0; });
+    for (var k = 0; k < order.length; k++) {
+      var rows = X.utils.sheet_to_json(wb.Sheets[order[k]], { header: 1, raw: true, defval: '' });
+      for (var hr = 0; hr < Math.min(rows.length, 20); hr++) {
+        var h = rows[hr].map(cellText);
+        if (h.indexOf('양산 모델') < 0 || h.indexOf('SMT반제품') < 0) continue;
+        var idx = MASTER_HEADS.map(function (n) { return h.indexOf(n); });
+        var miss = MASTER_HEADS.filter(function (n, i) { return idx[i] < 0; });
+        if (miss.length) throw new Error("'" + order[k] + "' 시트에 머리글 " + miss.join(', ') + " 이(가) 없습니다.");
+        var title = rows.slice(0, hr).map(function (r) { return r.map(cellText).filter(function (x) { return x; }).join(' '); }).join(' ');
+        var out = [[title, '', '', '', ''], MASTER_HEADS.slice()];
+        for (var i = hr + 1; i < rows.length; i++) {
+          var v = idx.map(function (j) { return cellText(rows[i][j]); });
+          if (v.some(function (x) { return x; })) out.push(v);
+        }
+        return { sheet: order[k], data: out, rows: out.length - 2 };
+      }
+    }
+    throw new Error("'전모델구성' 시트(머리글 '양산 모델', 'SMT반제품')를 찾지 못했습니다. LS산전 전체모델 구성 LIST 파일이 맞는지 확인하세요.");
+  }
+  function readFile(file) {
+    if (!file) return;
+    if (!/\.(xlsb|xlsx|xls)$/i.test(file.name)) { mStatus('엑셀 파일(.xlsb, .xlsx)만 올릴 수 있습니다.', 'err'); return; }
+    mData = null; $('mPreview').textContent = ''; mFileName = file.name;
+    mStatus('파일 읽는 중… ' + file.name);
+    loadXlsx().then(function (X) {
+      return file.arrayBuffer().then(function (buf) { return X.read(buf, { type: 'array' }); }).then(function (wb) { return extractMaster(X, wb); });
+    }, function () { throw new Error('엑셀 읽기 도구를 불러오지 못했습니다(인터넷·회사 보안 설정 확인). 이 경우 시트의 [원본_모델구성] 탭에 붙여넣고 [품목 목록 갱신] 메뉴를 쓰세요.'); })
+    .then(function (ex) {
+      mStatus(file.name + ' · ' + ex.sheet + ' 시트 ' + fmt(ex.rows) + '행 읽음 → 비교 중…');
+      mData = ex.data;
+      loading(true);
+      return api('masterPreview', { data: ex.data, fileName: file.name }).then(function (res) {
+        loading(false);
+        if (!res.ok) { mStatus(res.error, 'err'); return; }
+        showCurrent(res.current);
+        mStatus(file.name + ' · ' + ex.sheet + ' 시트 · 아래 내용을 확인하고 [적용]을 누르세요.');
+        drawPreview(res.preview, false);
+      });
+    })
+    .catch(function (e) { loading(false); mStatus((e && e.message) || '파일을 읽지 못했습니다.', 'err'); });
+  }
+  function codeList(title, list, n) {
+    if (!n) return null;
+    var d = el('details'); d.appendChild(el('summary', '', title + ' (' + fmt(n) + '건)'));
+    d.appendChild(el('div', 'codes', list.join(', ') + (n > list.length ? ' … 외 ' + fmt(n - list.length) + '건' : '')));
+    return d;
+  }
+  function drawPreview(p, done) {
+    var box = $('mPreview'); box.textContent = '';
+    var card = el('div', 'mcard');
+    card.appendChild(el('h3', '', done ? '적용 결과' : '새 파일 미리보기'));
+    if (!done && mCurrent && mCurrent.date && p.date && p.date < mCurrent.date) {
+      card.appendChild(el('div', 'mwarn', '주의: 새 파일 기준일(' + p.date + ')이 현재 목록(' + mCurrent.date + ')보다 이전입니다. 최신 파일이 맞는지 확인하세요.'));
+    }
+    var t = el('table', 'ptable'), hr = el('tr');
+    ['구분', done ? '적용 후' : '새 파일', '추가', '제외'].forEach(function (h) { hr.appendChild(el('th', '', h)); });
+    t.appendChild(hr);
+    [['기준일', p.date || '-', '', ''], ['수삽 품목', fmt(p.ss), p.dSs.first ? '-' : '+' + fmt(p.dSs.addN), p.dSs.first ? '-' : '−' + fmt(p.dSs.delN)],
+     ['SMT 품목', fmt(p.smt), p.dSmt.first ? '-' : '+' + fmt(p.dSmt.addN), p.dSmt.first ? '-' : '−' + fmt(p.dSmt.delN)]].forEach(function (r) {
+      var tr = el('tr');
+      r.forEach(function (v, i) { tr.appendChild(el('td', i === 2 && v && v !== '-' && v !== '+0' ? 'add' : i === 3 && v && v !== '-' && v !== '−0' ? 'del' : '', v)); });
+      t.appendChild(tr);
+    });
+    card.appendChild(t);
+    if (p.extra) card.appendChild(el('div', 'mnote', "시트 '추가품목' 탭의 " + fmt(p.extra) + '건이 함께 포함됩니다.'));
+    [codeList('추가되는 수삽 코드', p.dSs.add, p.dSs.addN), codeList('제외되는 수삽 코드', p.dSs.del, p.dSs.delN),
+     codeList('추가되는 SMT 코드', p.dSmt.add, p.dSmt.addN), codeList('제외되는 SMT 코드', p.dSmt.del, p.dSmt.delN)]
+      .forEach(function (d) { if (d) card.appendChild(d); });
+    if (p.dSs.delN || p.dSmt.delN) {
+      card.appendChild(el('div', 'mnote', "제외 = 지금 목록에는 있지만 새 파일에 없는 코드입니다(단종 등). 계속 입력해야 하는 코드는 시트 '추가품목' 탭에 넣으세요. 이미 입력된 작업일보 기록은 지워지지 않습니다."));
+    }
+    if (!done) {
+      var bar = el('div', ''), ok = el('button', 'btn', '적용'), no = el('button', 'btn ghost', '취소');
+      ok.type = no.type = 'button'; no.style.marginLeft = '8px';
+      ok.addEventListener('click', function () {
+        if (!confirm('품목 목록을 이 파일 기준으로 바꿀까요?\n\n수삽 ' + fmt(p.ss) + '건 · SMT ' + fmt(p.smt) + '건\n작업자 앱에는 다음 실행 때 반영됩니다.')) return;
+        ok.disabled = true; loading(true);
+        api('masterApply', { data: mData, fileName: mFileName }).then(function (res) {
+          loading(false);
+          if (!res.ok) { ok.disabled = false; mStatus(res.error, 'err'); return; }
+          showCurrent(res.current); mData = null;
+          mStatus('적용했습니다. 작업자 앱에는 다음 실행 때 새 목록이 반영됩니다.', 'ok');
+          drawPreview(res.applied, true);
+        });
+      });
+      no.addEventListener('click', function () { mData = null; box.textContent = ''; mStatus('취소했습니다.'); });
+      bar.appendChild(ok); bar.appendChild(no); card.appendChild(bar);
+    }
+    box.appendChild(card);
+  }
+  (function () {
+    var d = $('drop'), f = $('mFile');
+    ['dragenter', 'dragover'].forEach(function (ev) { d.addEventListener(ev, function (e) { e.preventDefault(); d.classList.add('over'); }); });
+    ['dragleave', 'drop'].forEach(function (ev) { d.addEventListener(ev, function (e) { e.preventDefault(); d.classList.remove('over'); }); });
+    d.addEventListener('drop', function (e) { e.stopPropagation(); if (e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]); });
+    f.addEventListener('change', function () { readFile(f.files[0]); f.value = ''; });
+    // 창 아무 데나 떨어뜨려도 브라우저가 파일을 열어버리지 않게
+    window.addEventListener('dragover', function (e) { e.preventDefault(); });
+    window.addEventListener('drop', function (e) { e.preventDefault(); if (view === 'master' && e.target !== d && e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]); });
+  })();
 
   // ---------- 재고 조회 ----------
   // 사무실 PC 수집 프로그램이 평일 14:00 · 17:00 에 ERP 재고를 올림
