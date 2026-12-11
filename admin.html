@@ -210,6 +210,7 @@
       <div class="stk hidden" id="stockView">
         <div class="stk-at" id="stkAt"><b>기준 시각 확인 중…</b></div>
         <div id="stkWarn"></div>
+        <div class="stk-note" id="stkState"></div>
         <form class="stk-form" id="stkForm" autocomplete="off">
           <input type="search" id="stkQ" placeholder="품목코드 · 품목명 · 규격" enterkeyhint="search">
           <button class="btn" type="submit">조회</button>
@@ -267,7 +268,7 @@
 <script>
 (function () {
   'use strict';
-  var ADMIN_VERSION = '1.6.0';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
+  var ADMIN_VERSION = '1.6.1';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
   var SCRIPT_URL = (window.APP_CONFIG && window.APP_CONFIG.SCRIPT_URL) || '';
   var KEY = 'wr_admin_key';
   var PAGE = 300;
@@ -300,7 +301,7 @@
         var res; try { res = JSON.parse(t); } catch (e) { return { ok: false, error: '서버 응답을 읽을 수 없습니다. 서버가 1.4.0 이상으로 배포됐는지 확인하세요.' }; }
         if (res && res.adminAuth) { clearKey(); showLogin(res.error); }
         if (res && !res.ok && res.error === '알 수 없는 요청입니다.') {   // 서버가 이 기능을 모름 = 서버 갱신 필요
-          res.error = '서버(' + (res.server || '현재 배포본') + ')에 이 기능이 없습니다. Apps Script를 최신 Code.gs(1.4.1 이상)로 바꾸고 [배포 관리 → 편집 → 새 버전]으로 배포하세요.';
+          res.error = '서버(' + (res.server || '현재 배포본') + ')에 이 기능이 없습니다. Apps Script를 이번에 받은 최신 Code.gs로 바꾸고 [배포 관리 → 편집 → 새 버전]으로 배포하세요.';
         }
         if (res && !res.ok && res.auth && !res.adminAuth) {          // 작업자 로그인 응답 = 관리자 기능이 없는 옛 서버
           res.error = '서버가 1.4.0 이전 버전입니다. Apps Script를 최신 코드로 갱신하고 새 버전으로 배포하세요.';
@@ -338,7 +339,7 @@
       else { if (!res.adminAuth) clearKey(); showLogin(res.error); }
     });
   });
-  $('btnLogout').addEventListener('click', function () { clearKey(); cache = {}; showLogin('로그아웃했습니다.'); });
+  $('btnLogout').addEventListener('click', function () { clearKey(); cache = {}; STK = null; try { localStorage.removeItem('wr_stock_cache'); } catch (e) {} showLogin('로그아웃했습니다.'); });
 
   // ---------- 화면 전환 ----------
   var view = location.hash === '#stock' ? 'stock' : 'records';   // admin.html#stock 으로 열면 재고 조회부터
@@ -908,21 +909,64 @@
       w.appendChild(el('div', 'stk-warn', '예정된 ' + wallText(exp) + ' 수집이 아직 반영되지 않았습니다. 사무실 PC가 켜져 있는지, 잠기지 않았는지, ERP에 로그인돼 있는지 확인하세요. (공휴일에는 이 안내가 나올 수 있습니다.)'));
     }
   }
-  function stockOpen() {
-    $('stkQ').focus();
-    stockQuery('');
+  // 재고 전체를 한 번 받아 두고 검색은 이 화면에서 바로 (검색마다 서버를 거치면 느림)
+  var STK = null, STK_KEY = 'wr_stock_cache', stkLoading = null, stkQ = '';
+  function stkSave() {   // '로그인 유지'일 때만 이 기기에 보관 → 다음에 열면 바로 보임
+    try { if (localStorage.getItem(KEY)) localStorage.setItem(STK_KEY, JSON.stringify(STK)); else localStorage.removeItem(STK_KEY); } catch (e) {}
   }
-  function stockQuery(q) {
-    if (q) loading(true);
-    return api('stock', { q: q }).then(function (res) {
-      loading(false);
-      if (!res.ok) { $('stkOut').textContent = ''; $('stkOut').appendChild(el('div', 'stk-warn danger', res.error || '조회 실패')); return; }
-      stockMeta(res);
-      if (!q) return;
-      if (res.mode === 'item') stockItem(res, stkLast && stkLast.q !== q);
-      else if (res.mode === 'list') { stkLast = { q: q, res: res }; stockList(res); }
-      else { $('stkOut').textContent = ''; $('stkOut').appendChild(el('div', 'empty', '재고 자료가 아직 없습니다.')); }
+  function stkLoad() { try { return JSON.parse(localStorage.getItem(STK_KEY) || 'null'); } catch (e) { return null; } }
+  function stkFetch() {
+    if (stkLoading) return stkLoading;
+    var st = $('stkState');
+    st.textContent = STK ? '최신 자료 확인 중…' : '재고 자료 받는 중… (처음 한 번, 몇 초 걸립니다)';
+    stkLoading = api('stockAll').then(function (res) {
+      stkLoading = null;
+      if (!res.ok) { st.textContent = ''; showStkErr(res.error || '재고를 받지 못했습니다.'); return; }
+      STK = { at: res.at, up: res.up, n: res.n, err: res.err, rows: res.rows || [], t: Date.now() };
+      stkSave();
+      st.textContent = '';
+      stockMeta(STK);
+      if (stkQ) stockSearch(stkQ, true);
     });
+    return stkLoading;
+  }
+  function showStkErr(msg) { var o = $('stkOut'); o.textContent = ''; o.appendChild(el('div', 'stk-warn danger', msg)); }
+  function stockOpen() {
+    if (!STK) STK = stkLoad();
+    if (STK) stockMeta(STK);
+    if (!STK || Date.now() - STK.t > 120000) stkFetch();   // 2분 지나면 새로 받음
+    $('stkQ').focus();
+  }
+  function stockSearch(q, keepBack) {
+    stkQ = q;
+    if (!STK) { $('stkOut').textContent = ''; stkFetch(); return; }
+    var up = function (v) { return String(v == null ? '' : v).toUpperCase(); }, Q = up(q), data = STK.rows;
+    var pick = function (code) { return data.filter(function (r) { return up(r[2]) === code; }); };
+    var hit = pick(Q);
+    if (!hit.length) {
+      var items = {}, order = [];
+      data.forEach(function (r) {
+        var c = up(r[2]);
+        if (c.indexOf(Q) < 0 && up(r[3]).indexOf(Q) < 0 && up(r[5]).indexOf(Q) < 0) return;
+        if (!items[c]) { items[c] = { code: r[2], name: r[3], spec: r[5], unit: r[4], good: 0, wh: 0 }; order.push(c); }
+        items[c].good += Number(r[6]) || 0; items[c].wh += 1;
+      });
+      if (order.length === 1) hit = pick(order[0]);
+      else {
+        var res = { count: order.length, list: order.slice(0, 50).map(function (c) { return items[c]; }) };
+        stkLast = { q: q, res: res };
+        stockList(res);
+        return;
+      }
+    }
+    var f = hit[0], wh = {}, ord = [];
+    hit.forEach(function (r) {
+      var k = String(r[0]);
+      if (!wh[k]) { wh[k] = [k, r[1], 0, 0, 0]; ord.push(k); }
+      wh[k][2] += Number(r[6]) || 0; wh[k][3] += Number(r[7]) || 0; wh[k][4] += Number(r[8]) || 0;
+    });
+    stockItem({ item: { code: f[2], name: f[3], unit: f[4], spec: f[5] }, rows: ord.sort().map(function (k) { return wh[k]; }) },
+              !!(stkLast && stkLast.q !== q));
   }
   function stockList(res) {
     var out = $('stkOut'); out.textContent = '';
@@ -934,7 +978,7 @@
       b.appendChild(el('span', 'q', '양품 ' + fmt(it.good) + ' · ' + it.wh + '곳'));
       b.appendChild(el('span', 'c', it.code)); b.appendChild(document.createTextNode(it.name));
       if (it.spec) b.appendChild(el('span', 's', it.spec));
-      b.addEventListener('click', function () { $('stkQ').value = it.code; stockQuery(it.code); });
+      b.addEventListener('click', function () { $('stkQ').value = it.code; stockSearch(it.code); });
       box.appendChild(b);
     });
     out.appendChild(box);
@@ -976,7 +1020,7 @@
     if (!q) { $('stkQ').focus(); return; }
     stkLast = null;
     $('stkQ').blur();
-    stockQuery(q);
+    stockSearch(q);
   });
 
   // ---------- 시작 ----------
