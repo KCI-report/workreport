@@ -163,6 +163,18 @@
   .stk-list .c { font-weight:800; color:var(--navy); margin-right:6px; }
   .stk-list .s { display:block; font-size:12px; color:var(--sub); margin-top:3px; word-break:break-all; }
   .stk-list .q { float:right; font-size:12px; color:var(--sub); margin-left:8px; }
+  .stk-rel { padding:10px 14px; border-bottom:1px solid var(--line); }
+  .stk-rel h4 { margin:0 0 6px; font-size:13px; color:var(--sub); font-weight:700; }
+  .stk-rel button { display:flex; width:100%; align-items:baseline; gap:8px; text-align:left; border:0; border-top:1px solid #eef1f5;
+                    background:#fff; padding:8px 2px; cursor:pointer; color:var(--text); font-size:14px; }
+  .stk-rel button:first-of-type { border-top:0; }
+  .stk-rel button:hover { background:var(--sel); }
+  .stk-rel .c { font-weight:800; color:var(--navy); white-space:nowrap; }
+  .stk-rel .s { color:var(--sub); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; flex:1; }
+  .stk-rel .q { margin-left:auto; font-size:12px; color:var(--sub); white-space:nowrap; }
+  .tag-disc { font-size:11px; font-weight:700; color:#9b2c2c; background:#fff5f5; border:1px solid #feb2b2; border-radius:4px; padding:0 5px; white-space:nowrap; }
+  .tag-self { font-size:11px; color:var(--sub); }
+  .stk-none { padding:12px 14px; color:var(--sub); font-size:13px; }
   .stk-note { color:var(--sub); font-size:13px; margin:8px 2px; }
   .stk-back { margin-bottom:10px; }
   @media (max-width: 480px) {
@@ -219,7 +231,7 @@
       <button data-v="records" class="on">생산실적 조회</button>
       <button data-v="summary">집계 조회</button>
       <div class="grp">재고</div>
-      <button data-v="stock">재고 조회</button>
+      <button data-v="stock">품목 및 재고 조회</button>
       <div class="grp">관리</div>
       <button data-v="workers">작업자 현황</button>
       <button data-v="history">변경 이력</button>
@@ -233,7 +245,7 @@
         <div id="stkWarn"></div>
         <div class="stk-note" id="stkState"></div>
         <form class="stk-form" id="stkForm" autocomplete="off">
-          <input type="search" id="stkQ" placeholder="품목코드 · 품목명 · 규격" enterkeyhint="search">
+          <input type="search" id="stkQ" placeholder="품목코드 · 품목명 · 규격 (모델 · SMT반제품)" enterkeyhint="search">
           <button class="btn" type="submit">조회</button>
         </form>
         <div id="stkOut"></div>
@@ -299,7 +311,7 @@
 <script>
 (function () {
   'use strict';
-  var ADMIN_VERSION = '1.7.0';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
+  var ADMIN_VERSION = '1.8.0';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
   var SCRIPT_URL = (window.APP_CONFIG && window.APP_CONFIG.SCRIPT_URL) || '';
   var KEY = 'wr_admin_key';
   var PAGE = 300;
@@ -377,11 +389,11 @@
       else { if (!res.adminAuth) clearKey(); showLogin(res.error); }
     });
   });
-  $('btnLogout').addEventListener('click', function () { clearKey(); cache = {}; STK = null; try { localStorage.removeItem('wr_stock_cache'); } catch (e) {} showLogin('로그아웃했습니다.'); });
+  $('btnLogout').addEventListener('click', function () { clearKey(); cache = {}; STK = null; REL = null; try { localStorage.removeItem('wr_stock_cache'); } catch (e) {} showLogin('로그아웃했습니다.'); });
 
   // ---------- 화면 전환 ----------
   var view = location.hash === '#stock' ? 'stock' : 'records';   // admin.html#stock 으로 열면 재고 조회부터
-  var TITLES = { records: '생산실적 조회', summary: '집계 조회', workers: '작업자 현황', history: '변경 이력', stock: '재고 조회', master: '품목 업데이트' };
+  var TITLES = { records: '생산실적 조회', summary: '집계 조회', workers: '작업자 현황', history: '변경 이력', stock: '품목 및 재고 조회', master: '품목 업데이트' };
   var SHOW = {
     records: ['fPeriod', 'fStep', 'fItem', 'fWorker', 'fBad'],
     summary: ['fPeriod', 'fStep', 'fItem', 'fWorker', 'fBad', 'fGroup'],
@@ -910,7 +922,7 @@
   // .xlsb 읽기용 SheetJS(Apache-2.0). GitHub에 같이 올린 파일을 처음 쓸 때만 불러오고, 없으면 공식 배포 주소에서
   var XLSX_URLS = ['xlsx.full.min.js', 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'];
   var MASTER_HEADS = ['양산 모델', 'SMT반제품', '제품군', '고객향', '모델 규격'];
-  var mData = null, mFileName = '', mCurrent = null;
+  var mData = null, mDisc = [], mFileName = '', mCurrent = null;
 
   function mStatus(t, cls) { var m = $('mStatus'); m.textContent = t || ''; m.className = 'mstatus ' + (cls || ''); }
   function showCurrent(c) {
@@ -966,10 +978,28 @@
           var v = idx.map(function (j) { return cellText(rows[i][j]); });
           if (v.some(function (x) { return x; })) out.push(v);
         }
-        return { sheet: order[k], data: out, rows: out.length - 2 };
+        return { sheet: order[k], data: out, rows: out.length - 2, disc: extractDisc(X, wb) };
       }
     }
     throw new Error("'전모델구성' 시트(머리글 '양산 모델', 'SMT반제품')를 찾지 못했습니다. LS산전 전체모델 구성 LIST 파일이 맞는지 확인하세요.");
+  }
+  // 단종모델 시트 (품목 및 재고 조회의 파생 모델 표시용): [모델, SMT반제품, 제품군, 모델 규격, 구분]
+  function extractDisc(X, wb) {
+    var heads = ['양산 모델', 'SMT반제품', '제품군', '모델 규격', '구분'], out = [];
+    wb.SheetNames.filter(function (n) { return n.indexOf('단종') >= 0; }).forEach(function (sn) {
+      var rows = X.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: '' });
+      for (var hr = 0; hr < Math.min(rows.length, 20); hr++) {
+        var h = rows[hr].map(cellText);
+        if (h.indexOf('양산 모델') < 0 || h.indexOf('SMT반제품') < 0) continue;
+        var idx = heads.map(function (n) { return h.indexOf(n); });
+        for (var i = hr + 1; i < rows.length; i++) {
+          var v = idx.map(function (j) { return j < 0 ? '' : cellText(rows[i][j]); });
+          if (v[0] && v[0] !== '양산 모델') out.push(v);
+        }
+        break;
+      }
+    });
+    return out;
   }
   function readFile(file) {
     if (!file) return;
@@ -981,7 +1011,7 @@
     }, function () { throw new Error('엑셀 읽기 도구를 불러오지 못했습니다(인터넷·회사 보안 설정 확인). 이 경우 시트의 [원본_모델구성] 탭에 붙여넣고 [품목 목록 갱신] 메뉴를 쓰세요.'); })
     .then(function (ex) {
       mStatus(file.name + ' · ' + ex.sheet + ' 시트 ' + fmt(ex.rows) + '행 읽음 → 비교 중…');
-      mData = ex.data;
+      mData = ex.data; mDisc = ex.disc || [];
       loading(true);
       return api('masterPreview', { data: ex.data, fileName: file.name }).then(function (res) {
         loading(false);
@@ -1029,7 +1059,7 @@
       ok.addEventListener('click', function () {
         if (!confirm('품목 목록을 이 파일 기준으로 바꿀까요?\n\n수삽 ' + fmt(p.ss) + '건 · SMT ' + fmt(p.smt) + '건\n작업자 앱에는 다음 실행 때 반영됩니다.')) return;
         ok.disabled = true; loading(true);
-        api('masterApply', { data: mData, fileName: mFileName }).then(function (res) {
+        api('masterApply', { data: mData, disc: mDisc, fileName: mFileName }).then(function (res) {
           loading(false);
           if (!res.ok) { ok.disabled = false; mStatus(res.error, 'err'); return; }
           showCurrent(res.current); mData = null;
@@ -1105,11 +1135,12 @@
   function stkFetch() {
     if (stkLoading) return stkLoading;
     var st = $('stkState');
-    st.textContent = STK ? '최신 자료 확인 중…' : '재고 자료 받는 중… (처음 한 번, 몇 초 걸립니다)';
+    st.textContent = STK ? '최신 자료 확인 중…' : '품목·재고 자료 받는 중… (처음 한 번, 몇 초 걸립니다)';
     stkLoading = api('stockAll').then(function (res) {
       stkLoading = null;
       if (!res.ok) { st.textContent = ''; showStkErr(res.error || '재고를 받지 못했습니다.'); return; }
-      STK = { at: res.at, up: res.up, n: res.n, err: res.err, skip: res.skip, rows: res.rows || [], t: Date.now() };
+      STK = { at: res.at, up: res.up, n: res.n, err: res.err, skip: res.skip, rows: res.rows || [], rel: res.rel || [], t: Date.now() };
+      REL = null;
       stkSave();
       st.textContent = '';
       stockMeta(STK);
@@ -1119,74 +1150,137 @@
   }
   function showStkErr(msg) { var o = $('stkOut'); o.textContent = ''; o.appendChild(el('div', 'stk-warn danger', msg)); }
   function stockOpen() {
-    if (!STK) STK = stkLoad();
+    if (!STK) { STK = stkLoad(); REL = null; }
     if (STK) stockMeta(STK);
     if (!STK || Date.now() - STK.t > 120000) stkFetch();   // 2분 지나면 새로 받음
     $('stkQ').focus();
   }
-  function stockSearch(q, keepBack) {
+  // 모델관계(모델 ↔ SMT반제품)와 재고를 품목코드 기준으로 묶음
+  var REL = null;
+  function U(v) { return String(v == null ? '' : v).toUpperCase().trim(); }
+  function relIndex() {
+    if (REL) return REL;
+    var byModel = {}, bySmt = {}, stock = {}, info = {};
+    (STK.rel || []).forEach(function (r) {
+      var m = U(r[0]); if (!m) return;
+      var smts = String(r[1] || '').split(/[,\s]+/).filter(function (x) { return x; }).map(U);
+      byModel[m] = { code: r[0], smts: smts, group: r[2], spec: r[3], st: r[4] || '양산', gb: r[5] || '' };
+      smts.forEach(function (x) { (bySmt[x] = bySmt[x] || []).push(m); });
+    });
+    (STK.rows || []).forEach(function (r) {
+      var c = U(r[2]);
+      var x = stock[c] || (stock[c] = { code: r[2], name: r[3], unit: r[4], spec: r[5], rows: [], good: 0 });
+      x.rows.push(r); x.good += Number(r[6]) || 0;
+    });
+    REL = { byModel: byModel, bySmt: bySmt, stock: stock };
+    return REL;
+  }
+  function itemName(c) {
+    var R = relIndex(), s = R.stock[c], m = R.byModel[c], k = R.bySmt[c];
+    var g = !s && !m && k ? (R.byModel[k[0]] || {}).group : '';      // SMT반제품: 쓰는 모델의 제품군
+    return { code: s ? s.code : m ? m.code : c, name: s ? s.name : (m ? m.group : (k ? 'SMT반제품' + (g ? ' · ' + g : '') : '')),
+             spec: s ? s.spec : (m ? m.spec : ''), unit: s ? s.unit : '' };
+  }
+  function stockSearch(q) {
     stkQ = q;
     if (!STK) { $('stkOut').textContent = ''; stkFetch(); return; }
-    var up = function (v) { return String(v == null ? '' : v).toUpperCase(); }, Q = up(q), data = STK.rows;
-    var pick = function (code) { return data.filter(function (r) { return up(r[2]) === code; }); };
-    var hit = pick(Q);
-    if (!hit.length) {
-      var items = {}, order = [];
-      data.forEach(function (r) {
-        var c = up(r[2]);
-        if (c.indexOf(Q) < 0 && up(r[3]).indexOf(Q) < 0 && up(r[5]).indexOf(Q) < 0) return;
-        if (!items[c]) { items[c] = { code: r[2], name: r[3], spec: r[5], unit: r[4], good: 0, wh: 0 }; order.push(c); }
-        items[c].good += Number(r[6]) || 0; items[c].wh += 1;
-      });
-      if (order.length === 1) hit = pick(order[0]);
-      else {
-        var res = { count: order.length, list: order.slice(0, 50).map(function (c) { return items[c]; }) };
-        stkLast = { q: q, res: res };
-        stockList(res);
-        return;
-      }
-    }
-    var f = hit[0], wh = {}, ord = [];
-    hit.forEach(function (r) {
-      var k = String(r[0]);
-      if (!wh[k]) { wh[k] = [k, r[1], 0, 0, 0]; ord.push(k); }
-      wh[k][2] += Number(r[6]) || 0; wh[k][3] += Number(r[7]) || 0; wh[k][4] += Number(r[8]) || 0;
+    var R = relIndex(), Q = U(q);
+    if (R.stock[Q] || R.byModel[Q] || R.bySmt[Q]) { stockItem(Q, !!(stkLast && stkLast.q !== q)); return; }
+    var items = {}, order = [];
+    var hitTxt = function (a) { for (var i = 0; i < a.length; i++) if (U(a[i]).indexOf(Q) >= 0) return true; return false; };
+    Object.keys(R.stock).forEach(function (c) {
+      var x = R.stock[c];
+      if (!hitTxt([c, x.name, x.spec])) return;
+      items[c] = { code: x.code, name: x.name, spec: x.spec, good: x.good, wh: x.rows.length }; order.push(c);
     });
-    stockItem({ item: { code: f[2], name: f[3], unit: f[4], spec: f[5] }, rows: ord.sort().map(function (k) { return wh[k]; }) },
-              !!(stkLast && stkLast.q !== q));
+    Object.keys(R.byModel).concat(Object.keys(R.bySmt)).forEach(function (c) {
+      if (items[c]) return;
+      var m = R.byModel[c];
+      if (!hitTxt(m ? [c, m.spec, m.group] : [c])) return;
+      items[c] = { code: m ? m.code : c, name: m ? m.group : 'SMT반제품', spec: m ? m.spec : '', good: 0, wh: 0, st: m ? m.st : '' }; order.push(c);
+    });
+    if (order.length === 1) { stockItem(order[0], false); return; }
+    order.sort();
+    var res = { count: order.length, list: order.slice(0, 50).map(function (c) { return items[c]; }) };
+    stkLast = { q: q, res: res };
+    stockList(res);
   }
   function stockList(res) {
     var out = $('stkOut'); out.textContent = '';
-    if (!res.count) { out.appendChild(el('div', 'empty', '"' + stkLast.q + '" 에 맞는 품목이 없습니다. (재고가 0인 품목은 자료에 없습니다)')); return; }
-    out.appendChild(el('div', 'stk-note', '검색 결과 ' + fmt(res.count) + '개 품목' + (res.count > res.list.length ? ' (앞 ' + res.list.length + '개만 표시, 더 자세히 입력하세요)' : '') + ' · 누르면 창고별 재고'));
+    if (!res.count) { out.appendChild(el('div', 'empty', '"' + stkLast.q + '" 에 맞는 품목이 없습니다.')); return; }
+    out.appendChild(el('div', 'stk-note', '검색 결과 ' + fmt(res.count) + '개 품목' + (res.count > res.list.length ? ' (앞 ' + res.list.length + '개만 표시, 더 자세히 입력하세요)' : '') + ' · 누르면 상세'));
     var box = el('div', 'stk-list');
     res.list.forEach(function (it) {
       var b = el('button'); b.type = 'button';
-      b.appendChild(el('span', 'q', '양품 ' + fmt(it.good) + ' · ' + it.wh + '곳'));
-      b.appendChild(el('span', 'c', it.code)); b.appendChild(document.createTextNode(it.name));
+      b.appendChild(el('span', 'q', it.wh ? '양품 ' + fmt(it.good) + ' · ' + it.wh + '곳' : '재고 없음'));
+      b.appendChild(el('span', 'c', it.code)); b.appendChild(document.createTextNode(it.name || ''));
+      if (it.st === '단종') { b.appendChild(document.createTextNode(' ')); b.appendChild(el('span', 'tag-disc', '단종')); }
       if (it.spec) b.appendChild(el('span', 's', it.spec));
       b.addEventListener('click', function () { $('stkQ').value = it.code; stockSearch(it.code); });
       box.appendChild(b);
     });
     out.appendChild(box);
   }
-  function stockItem(res, fromList) {
+  function relButton(c, self) {
+    var R = relIndex(), m = R.byModel[c], s = R.stock[c], inf = itemName(c);
+    var b = el('button'); b.type = 'button';
+    b.appendChild(el('span', 'c', inf.code));
+    if (m && m.st === '단종') b.appendChild(el('span', 'tag-disc', '단종' + (m.gb ? ' · ' + m.gb : '')));
+    if (self) b.appendChild(el('span', 'tag-self', '(검색한 품목)'));
+    b.appendChild(el('span', 's', [m ? m.group : '', inf.spec].filter(function (x) { return x; }).join(' · ')));
+    b.appendChild(el('span', 'q', s ? '양품 ' + fmt(s.good) : '재고 없음'));
+    b.addEventListener('click', function () { $('stkQ').value = inf.code; stkLast = stkLast || null; stockSearch(inf.code); window.scrollTo(0, 0); });
+    return b;
+  }
+  function stockItem(c, fromList) {
+    var R = relIndex(), inf = itemName(c), m = R.byModel[c], s = R.stock[c], kids = R.bySmt[c] || [];
     var out = $('stkOut'); out.textContent = '';
     if (fromList) {
       var bk = el('button', 'btn ghost stk-back', '← 검색 결과 목록'); bk.type = 'button';
       bk.addEventListener('click', function () { $('stkQ').value = stkLast.q; stockList(stkLast.res); });
       out.appendChild(bk);
     }
-    var it = res.item, card = el('div', 'stk-card'), hd = el('div', 'stk-head'), r1 = el('div', 'r1');
-    r1.appendChild(el('span', 'code', it.code)); r1.appendChild(el('span', 'name', it.name)); r1.appendChild(el('span', 'unit', '단위 ' + (it.unit || '-')));
+    var card = el('div', 'stk-card'), hd = el('div', 'stk-head'), r1 = el('div', 'r1');
+    r1.appendChild(el('span', 'code', inf.code)); r1.appendChild(el('span', 'name', inf.name || ''));
+    if (m && m.st === '단종') r1.appendChild(el('span', 'tag-disc', '단종' + (m.gb ? ' · ' + m.gb : '')));
+    r1.appendChild(el('span', 'unit', '단위 ' + (inf.unit || '-')));
     hd.appendChild(r1);
-    if (it.spec) hd.appendChild(el('div', 'spec', '규격  ' + it.spec));
+    if (inf.spec) hd.appendChild(el('div', 'spec', '규격  ' + inf.spec));
     card.appendChild(hd);
+    // 파생 관계: 모델 → SMT반제품 / SMT반제품 → 이 반제품을 쓰는 모델 (양산 먼저, 단종 뒤)
+    if (m && m.smts.length) {
+      var b1 = el('div', 'stk-rel'); b1.appendChild(el('h4', '', 'SMT반제품'));
+      m.smts.forEach(function (x) { b1.appendChild(relButton(x)); });
+      card.appendChild(b1);
+    }
+    if (kids.length) {
+      var list = kids.slice().sort(function (a, b) {
+        var da = R.byModel[a].st === '단종', db = R.byModel[b].st === '단종';
+        return da !== db ? (da ? 1 : -1) : (a < b ? -1 : 1);
+      });
+      var nd = list.filter(function (x) { return R.byModel[x].st === '단종'; }).length;
+      var b2 = el('div', 'stk-rel');
+      b2.appendChild(el('h4', '', '이 SMT반제품을 쓰는 모델 ' + list.length + '개' + (nd ? ' (단종 ' + nd + ')' : '')));
+      list.forEach(function (x) { b2.appendChild(relButton(x, x === c)); });
+      card.appendChild(b2);
+    }
+    if (!s) {
+      card.appendChild(el('div', 'stk-none', '재고 없음 (수집 자료에 양품·불량 재고가 없습니다)'));
+      out.appendChild(card);
+      return;
+    }
+    var wh = {}, ord = [];
+    s.rows.forEach(function (r) {
+      var k = String(r[0]);
+      if (!wh[k]) { wh[k] = [k, r[1], 0, 0, 0]; ord.push(k); }
+      wh[k][2] += Number(r[6]) || 0; wh[k][3] += Number(r[7]) || 0; wh[k][4] += Number(r[8]) || 0;
+    });
+    var rows = ord.sort().map(function (k) { return wh[k]; });
     var t = el('table', 'stkt'), tr = el('tr');
     [['창고', 'wh'], ['창고명', ''], ['양품재고', 'num'], ['불량재고', 'num'], ['출고예정', 'num']].forEach(function (h) { tr.appendChild(el('th', h[1], h[0])); });
     var thead = el('thead'); thead.appendChild(tr); t.appendChild(thead);
     var tb = el('tbody'), sum = [0, 0, 0];
-    res.rows.forEach(function (r) {
+    rows.forEach(function (r) {
       var row = el('tr');
       row.appendChild(el('td', 'wh', r[0]));
       var wn = el('td', 'whn', r[1]); wn.appendChild(el('span', 'whc', r[0])); row.appendChild(wn);
