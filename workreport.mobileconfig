@@ -163,7 +163,7 @@
 			<key>PayloadUUID</key>
 			<string>60E8A1F2-9B56-4A49-BA2C-6DD531CB948D</string>
 			<key>PayloadVersion</key>
-			<integer>2</integer>
+			<integer>1</integer>
 			<key>Precomposed</key>
 			<true/>
 			<key>URL</key>
@@ -185,6 +185,6 @@
 	<key>PayloadUUID</key>
 	<string>CBBC94BC-8D4B-446D-81F8-D09EAB7D2AFC</string>
 	<key>PayloadVersion</key>
-	<integer>2</integer>
+	<integer>1</integer>
 </dict>
 </plist>
