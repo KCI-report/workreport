@@ -7,8 +7,9 @@
 <title>작업일보 관리자 조회</title>
 <script src="config.js"></script>
 <style>
-  :root { --navy:#1f3a5f; --navy-2:#2c5282; --bg:#f2f4f7; --card:#fff; --line:#dde3ea; --text:#1a202c; --sub:#5a6577;
-          --err:#c53030; --ok:#2f855a; --sel:#ebf4ff; }
+  /* 1.9.0 색: 차콜 + 머스터드 (차콜=메뉴·기본 버튼, 머스터드=조회 버튼·선택 표시에만) */
+  :root { --navy:#232527; --navy-2:#45494c; --bg:#f6f6f4; --card:#fff; --line:#dcdcd6; --text:#1d1f21; --sub:#6d7174;
+          --err:#b42318; --ok:#2f6b3a; --sel:#efeee8; --acc:#d9a400; --side:#232527; --side-2:#2f3235; --side-t:#b9bcbe; }
   * { box-sizing: border-box; }
   body { margin:0; font-family:-apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
          background:var(--bg); color:var(--text); font-size:14px; }
@@ -197,6 +198,61 @@
     header .title, header .sp { display:none; }
     header .meta { flex:1; min-width:0; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   }
+  /* ===== 1.9.0 화면 스타일: 차콜 사이드바, 각진 모서리, 그림자 없음 ===== */
+  .layout { min-height:100vh; }
+  nav#side { width:184px; background:var(--side); color:var(--side-t); border:0; padding:0; display:flex; flex-direction:column;
+             position:sticky; top:0; height:100vh; flex:0 0 auto; }
+  #menu { padding:14px 0; overflow-y:auto; }
+  nav .grp { font-size:11px; color:#7d8184; font-weight:500; padding:14px 16px 6px; }
+  nav .grp:first-child { padding-top:4px; }
+  nav button { display:flex; align-items:center; gap:10px; width:100%; text-align:left; border:0; border-left:3px solid transparent; border-radius:0;
+               background:transparent; padding:9px 16px 9px 13px; cursor:pointer; color:var(--side-t); font-size:14px; }
+  nav button svg { width:17px; height:17px; flex:0 0 auto; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+  nav button:hover { background:#2a2d30; color:#fff; }
+  nav button.on { background:var(--side-2); color:#fff; border-left-color:var(--acc); font-weight:500; }
+  .side-ft { margin-top:auto; padding:12px 16px; border-top:1px solid #34373a; font-size:11px; color:#7d8184; line-height:1.6; }
+  .side-ft #serverInfo { display:block; }
+  .side-ft button { border:0; background:none; color:var(--side-t); padding:4px 0 0; cursor:pointer; font-size:12px; text-decoration:underline; text-underline-offset:3px; }
+  .side-ft button:hover { color:#fff; }
+  main { padding:20px 24px 40px; }
+  h2 { font-size:19px; font-weight:600; }
+  .cond, .kpi, .grid-wrap, .addbox, .mcard, .capwarn, .stk-at, .stk-warn, .stk-card, .stk-list, .colpanel, .drop, .mwarn,
+  .f input, .f select, .quick button, .btn, td.act button, .colpanel li button, .stk-form input, .login .box, .login input[type=password] { border-radius:2px; }
+  .colpanel, .login .box { box-shadow:0 4px 16px rgba(0,0,0,.10); }
+  .btn { background:var(--navy); font-weight:600; }
+  .btn.go, #stkForm .btn, #btnLogin { background:var(--acc); color:var(--navy); }
+  .btn.ghost { background:#fff; color:var(--text); border-color:#cfd0cc; }
+  .quick { gap:0; }
+  .quick button { border-radius:0; margin-left:-1px; color:var(--text); border-color:#cfd0cc; }
+  .quick button:first-child { margin-left:0; }
+  .quick button:hover { background:var(--sel); border-color:#cfd0cc; color:var(--text); position:relative; }
+  .kpis { gap:0; border:1px solid var(--line); background:#fff; }
+  .kpi { border:0; border-right:1px solid #ebebe6; border-radius:0; }
+  .kpi:last-child { border-right:0; }
+  .kpi span { font-size:11px; }
+  th { background:var(--sel); color:#45494c; font-weight:600; }
+  th .ar { color:#b38600; }
+  td { border-bottom-color:#ebebe6; }
+  tr:hover td { background:#fafaf6; }
+  tr.total td { background:#fff; border-top:2px solid var(--navy); }
+  th.dragover { box-shadow: inset 3px 0 0 var(--acc); }
+  .st { border-radius:2px; }
+  .login h1 { margin-top:0; }
+  .drop { border-color:#c9c9c2; background:#fafaf7; }
+  .drop b { color:var(--text); }
+  .loading { color:var(--text); }
+  @media (max-width: 860px) {
+    nav#side { width:auto; height:auto; position:sticky; top:0; z-index:10; }
+    #menu { display:flex; overflow-x:auto; padding:0 6px; order:2; }
+    nav .grp { display:none; }
+    nav button { width:auto; white-space:nowrap; border-left:0; border-bottom:3px solid transparent; padding:11px 12px 8px; font-size:13px; }
+    nav button svg { display:none; }
+    nav button.on { border-bottom-color:var(--acc); background:transparent; }
+    .side-ft { order:1; margin:0; border-top:0; border-bottom:1px solid #34373a; display:flex; align-items:center; gap:10px; padding:8px 12px; }
+    .side-ft #serverInfo { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .side-ft button { padding:0; }
+    main { padding:14px 12px 30px; }
+  }
 </style>
 </head>
 <body>
@@ -204,7 +260,6 @@
 <!-- 로그인 -->
 <div class="login hidden" id="loginView">
   <form class="box" id="loginForm">
-    <span class="badge">작업일보</span>
     <h1>관리자 조회</h1>
     <p>관리자 비밀번호를 입력하세요.</p>
     <label for="pw">비밀번호</label>
@@ -218,24 +273,20 @@
 
 <!-- 본 화면 -->
 <div id="appView" class="hidden">
-  <header>
-    <span class="badge">작업일보</span>
-    <span class="title">관리자 조회</span>
-    <span class="sp"></span>
-    <span class="meta" id="serverInfo"></span>
-    <button class="btn" id="btnLogout">로그아웃</button>
-  </header>
   <div class="layout">
-    <nav id="menu">
+    <nav id="side">
+     <div id="menu">
       <div class="grp">생산</div>
-      <button data-v="records" class="on">생산실적 조회</button>
-      <button data-v="summary">집계 조회</button>
-      <div class="grp">재고</div>
-      <button data-v="stock">품목 및 재고 조회</button>
+      <button data-v="records" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg><span>실적 조회</span></button>
+      <button data-v="summary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5H6l6 7-6 7h12"/></svg><span>집계</span></button>
+      <div class="grp">재고·품목</div>
+      <button data-v="stock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg><span>품목·재고 조회</span></button>
       <div class="grp">관리</div>
-      <button data-v="workers">작업자 현황</button>
-      <button data-v="history">변경 이력</button>
-      <button data-v="master">품목 업데이트</button>
+      <button data-v="workers"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.5a3.5 3.5 0 010 7M21.5 20c0-2.8-1.6-4.8-4-5.6"/></svg><span>작업자</span></button>
+      <button data-v="master"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7l-4-4zM14 3v4h4M12 17v-6M9.5 13.5L12 11l2.5 2.5"/></svg><span>품목 업데이트</span></button>
+      <button data-v="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 102.5-6M3.5 4v4h4M12 8v4l3 2"/></svg><span>변경 이력</span></button>
+     </div>
+     <div class="side-ft"><span id="serverInfo"></span><button type="button" id="btnLogout">로그아웃</button></div>
     </nav>
     <main>
       <div id="capBox"></div>
@@ -311,7 +362,7 @@
 <script>
 (function () {
   'use strict';
-  var ADMIN_VERSION = '1.8.0';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
+  var ADMIN_VERSION = '1.9.0';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
   var SCRIPT_URL = (window.APP_CONFIG && window.APP_CONFIG.SCRIPT_URL) || '';
   var KEY = 'wr_admin_key';
   var PAGE = 300;
@@ -393,7 +444,7 @@
 
   // ---------- 화면 전환 ----------
   var view = location.hash === '#stock' ? 'stock' : 'records';   // admin.html#stock 으로 열면 재고 조회부터
-  var TITLES = { records: '생산실적 조회', summary: '집계 조회', workers: '작업자 현황', history: '변경 이력', stock: '품목 및 재고 조회', master: '품목 업데이트' };
+  var TITLES = { records: '실적 조회', summary: '집계', workers: '작업자', history: '변경 이력', stock: '품목·재고 조회', master: '품목 업데이트' };
   var SHOW = {
     records: ['fPeriod', 'fStep', 'fItem', 'fWorker', 'fBad'],
     summary: ['fPeriod', 'fStep', 'fItem', 'fWorker', 'fBad', 'fGroup'],
@@ -1084,8 +1135,8 @@
   })();
 
   // ---------- 재고 조회 ----------
-  // 사무실 PC 수집 프로그램이 평일 14:00 · 17:00 에 ERP 재고를 올림
-  var STOCK_SLOTS = [14, 17], STOCK_GRACE_MIN = 30;
+  // 사무실 PC 수집 프로그램이 평일 15:00 에 ERP 재고를 올림
+  var STOCK_SLOTS = [15], STOCK_GRACE_MIN = 30;
   var WD = ['일', '월', '화', '수', '목', '금', '토'];
   var stkLast = null;   // 마지막 목록 결과 (목록으로 돌아가기용)
   function wall(s) { return new Date(String(s).replace(' ', 'T') + ':00Z'); }      // 'yyyy-MM-dd HH:mm' → 한국 시각 그대로
@@ -1118,12 +1169,17 @@
     }
     var w = $('stkWarn'); w.textContent = '';
     var at = res.at ? wall(res.at) : null, exp = expectedSlot();
+    if (res.every > 0) {      // 일정 간격 수집(2.0.0): 평일 08:30~18:30 에 간격의 2배+15분 넘게 갱신이 없으면 안내
+      var nw = nowWall(), h = nw.getUTCHours() + nw.getUTCMinutes() / 60, wd = nw.getUTCDay();
+      var lim = new Date(nw.getTime() - (res.every * 2 + 15) * 60000);
+      exp = (wd >= 1 && wd <= 5 && h >= 8.5 && h <= 18.5) ? lim : null;
+    }
     if (res.err && res.err.at && (!res.at || res.err.at >= res.at)) {
       var d1 = el('div', 'stk-warn danger');
       d1.appendChild(el('b', '', '수집 실패 ')); d1.appendChild(document.createTextNode(wallText(wall(res.err.at)) + ' · ' + (res.err.msg || '')));
       w.appendChild(d1);
     } else if (at && exp && at < exp && !(res.skip && wall(res.skip) >= exp)) {   // 건너뛴 회차는 안내 안 함
-      w.appendChild(el('div', 'stk-warn', '예정된 ' + wallText(exp) + ' 수집이 아직 반영되지 않았습니다. 사무실 PC가 켜져 있는지, 잠기지 않았는지, ERP에 로그인돼 있는지 확인하세요. (공휴일에는 이 안내가 나올 수 있습니다.)'));
+      w.appendChild(el('div', 'stk-warn', (res.every > 0 ? '최근 ' + (res.every * 2 + 15) + '분 넘게 재고가 갱신되지 않았습니다.' : '예정된 ' + wallText(exp) + ' 수집이 아직 반영되지 않았습니다.') + ' 사무실 PC가 켜져 있는지, 잠기지 않았는지, ERP에 로그인돼 있는지 확인하세요. (공휴일에는 이 안내가 나올 수 있습니다.)'));
     }
   }
   // 재고 전체를 한 번 받아 두고 검색은 이 화면에서 바로 (검색마다 서버를 거치면 느림)
@@ -1139,7 +1195,7 @@
     stkLoading = api('stockAll').then(function (res) {
       stkLoading = null;
       if (!res.ok) { st.textContent = ''; showStkErr(res.error || '재고를 받지 못했습니다.'); return; }
-      STK = { at: res.at, up: res.up, n: res.n, err: res.err, skip: res.skip, rows: res.rows || [], rel: res.rel || [], t: Date.now() };
+      STK = { at: res.at, up: res.up, n: res.n, err: res.err, skip: res.skip, every: res.every, rows: res.rows || [], rel: res.rel || [], t: Date.now() };
       REL = null;
       stkSave();
       st.textContent = '';
@@ -1272,19 +1328,19 @@
     var wh = {}, ord = [];
     s.rows.forEach(function (r) {
       var k = String(r[0]);
-      if (!wh[k]) { wh[k] = [k, r[1], 0, 0, 0]; ord.push(k); }
-      wh[k][2] += Number(r[6]) || 0; wh[k][3] += Number(r[7]) || 0; wh[k][4] += Number(r[8]) || 0;
+      if (!wh[k]) { wh[k] = [k, r[1], 0, 0]; ord.push(k); }
+      wh[k][2] += Number(r[6]) || 0; wh[k][3] += Number(r[7]) || 0;
     });
     var rows = ord.sort().map(function (k) { return wh[k]; });
     var t = el('table', 'stkt'), tr = el('tr');
-    [['창고', 'wh'], ['창고명', ''], ['양품재고', 'num'], ['불량재고', 'num'], ['출고예정', 'num']].forEach(function (h) { tr.appendChild(el('th', h[1], h[0])); });
+    [['창고', 'wh'], ['창고명', ''], ['양품재고', 'num'], ['불량재고', 'num']].forEach(function (h) { tr.appendChild(el('th', h[1], h[0])); });
     var thead = el('thead'); thead.appendChild(tr); t.appendChild(thead);
-    var tb = el('tbody'), sum = [0, 0, 0];
+    var tb = el('tbody'), sum = [0, 0];
     rows.forEach(function (r) {
       var row = el('tr');
       row.appendChild(el('td', 'wh', r[0]));
       var wn = el('td', 'whn', r[1]); wn.appendChild(el('span', 'whc', r[0])); row.appendChild(wn);
-      [2, 3, 4].forEach(function (i, k) {
+      [2, 3].forEach(function (i, k) {
         var v = Number(r[i]) || 0; sum[k] += v;
         row.appendChild(el('td', 'num' + (v === 0 ? ' zero' : (i === 3 ? ' badq' : '')), fmt(v)));
       });
