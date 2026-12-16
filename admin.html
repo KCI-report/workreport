@@ -362,7 +362,7 @@
 <script>
 (function () {
   'use strict';
-  var ADMIN_VERSION = '1.9.0';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
+  var ADMIN_VERSION = '1.9.2';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
   var SCRIPT_URL = (window.APP_CONFIG && window.APP_CONFIG.SCRIPT_URL) || '';
   var KEY = 'wr_admin_key';
   var PAGE = 300;
@@ -1135,7 +1135,7 @@
   })();
 
   // ---------- 재고 조회 ----------
-  // 사무실 PC 수집 프로그램이 평일 15:00 에 ERP 재고를 올림
+  // 사무실 PC 수집 프로그램이 ERP 재고를 올림 (3.0.1: PC가 켜져 있는 동안 1시간마다, 이전: 평일 15:00)
   var STOCK_SLOTS = [15], STOCK_GRACE_MIN = 30;
   var WD = ['일', '월', '화', '수', '목', '금', '토'];
   var stkLast = null;   // 마지막 목록 결과 (목록으로 돌아가기용)
@@ -1165,7 +1165,8 @@
       box.appendChild(el('span', '', '사무실 PC 수집 프로그램이 처음 실행되면 표시됩니다.'));
     } else {
       box.appendChild(el('b', '', wallText(wall(res.at)) + ' 기준'));
-      box.appendChild(el('span', '', fmt(res.n) + '행 · ERP 재고현황조회(창고선택), 양품+불량 > 0'));
+      var ev = res.every > 0 ? (res.every % 60 === 0 ? (res.every / 60) + '시간' : res.every + '분') : '';   // 수집 프로그램 3.0 간격
+      box.appendChild(el('span', '', fmt(res.n) + '행 · ERP 재고현황조회(창고선택), 양품+불량 > 0' + (ev ? ' · 사무실 PC가 켜져 있는 동안 ' + ev + '마다 갱신' : '')));
     }
     var w = $('stkWarn'); w.textContent = '';
     var at = res.at ? wall(res.at) : null, exp = expectedSlot();
@@ -1179,7 +1180,7 @@
       d1.appendChild(el('b', '', '수집 실패 ')); d1.appendChild(document.createTextNode(wallText(wall(res.err.at)) + ' · ' + (res.err.msg || '')));
       w.appendChild(d1);
     } else if (at && exp && at < exp && !(res.skip && wall(res.skip) >= exp)) {   // 건너뛴 회차는 안내 안 함
-      w.appendChild(el('div', 'stk-warn', (res.every > 0 ? '최근 ' + (res.every * 2 + 15) + '분 넘게 재고가 갱신되지 않았습니다.' : '예정된 ' + wallText(exp) + ' 수집이 아직 반영되지 않았습니다.') + ' 사무실 PC가 켜져 있는지, 잠기지 않았는지, ERP에 로그인돼 있는지 확인하세요. (공휴일에는 이 안내가 나올 수 있습니다.)'));
+      w.appendChild(el('div', 'stk-warn', (res.every > 0 ? '최근 ' + (res.every * 2 + 15) + '분 넘게 재고가 갱신되지 않았습니다.' : '예정된 ' + wallText(exp) + ' 수집이 아직 반영되지 않았습니다.') + (res.every > 0 ? ' 사무실 PC가 켜져 있는지, 네트워크에 연결돼 있는지 확인하세요.' : ' 사무실 PC가 켜져 있는지, 잠기지 않았는지, ERP에 로그인돼 있는지 확인하세요.') + ' (공휴일에는 이 안내가 나올 수 있습니다.)'));
     }
   }
   // 재고 전체를 한 번 받아 두고 검색은 이 화면에서 바로 (검색마다 서버를 거치면 느림)
@@ -1204,6 +1205,19 @@
     });
     return stkLoading;
   }
+  // 재고 화면을 열어 둔 동안 1분마다 기준 시각만 확인하고, 자료가 새로 올라왔을 때만 전체를 다시 받음
+  var stkPolling = false;
+  setInterval(function () {
+    if (view !== 'stock' || !STK || stkLoading || stkPolling || document.hidden) return;
+    stkPolling = true;
+    api('stockMeta').then(function (res) {
+      stkPolling = false;
+      if (!res || !res.ok || !STK) return;
+      if (res.up !== STK.up || res.n !== STK.n) { stkFetch(); return; }
+      STK.at = res.at; STK.err = res.err; STK.skip = res.skip; STK.every = res.every;
+      stkSave(); stockMeta(STK);
+    }, function () { stkPolling = false; });
+  }, 60000);
   function showStkErr(msg) { var o = $('stkOut'); o.textContent = ''; o.appendChild(el('div', 'stk-warn danger', msg)); }
   function stockOpen() {
     if (!STK) { STK = stkLoad(); REL = null; }
