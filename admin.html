@@ -387,7 +387,7 @@
 <script>
 (function () {
   'use strict';
-  var ADMIN_VERSION = '1.13.0';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
+  var ADMIN_VERSION = '1.14.0';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
   var SCRIPT_URL = (window.APP_CONFIG && window.APP_CONFIG.SCRIPT_URL) || '';
   var KEY = 'wr_admin_key';
   var PAGE = 300;
@@ -533,16 +533,15 @@
       ul.appendChild(li);
     });
   }
-  // 줄을 잡아 끌어 순서 바꾸기 (마우스·터치 공통: pointer 이벤트)
+  // 줄을 잡아 끌어 순서 바꾸기 (마우스·터치 공통: pointer 이벤트, 이동/놓기는 문서 전체에서 받음)
   var dragLi = null;
   function dragStart(e, li) {
+    if (e.button != null && e.button !== 0) return;   // 왼쪽 버튼·터치만
     e.preventDefault();
     dragLi = li; li.classList.add('drag');
-    var g = e.currentTarget;
-    try { g.setPointerCapture(e.pointerId); } catch (_) {}
-    g.addEventListener('pointermove', dragMove);
-    g.addEventListener('pointerup', dragEnd);
-    g.addEventListener('pointercancel', dragEnd);
+    document.addEventListener('pointermove', dragMove, { passive: false });
+    document.addEventListener('pointerup', dragEnd);
+    document.addEventListener('pointercancel', dragEnd);
   }
   function dragMove(e) {
     if (!dragLi) return;
@@ -555,12 +554,10 @@
     });
     if (before !== dragLi) ul.insertBefore(dragLi, before);
   }
-  function dragEnd(e) {
-    var g = e.currentTarget;
-    g.removeEventListener('pointermove', dragMove);
-    g.removeEventListener('pointerup', dragEnd);
-    g.removeEventListener('pointercancel', dragEnd);
-    try { g.releasePointerCapture(e.pointerId); } catch (_) {}
+  function dragEnd() {
+    document.removeEventListener('pointermove', dragMove, { passive: false });
+    document.removeEventListener('pointerup', dragEnd);
+    document.removeEventListener('pointercancel', dragEnd);
     if (dragLi) dragLi.classList.remove('drag');
     var ul = $('setList');
     setDraft = Array.prototype.map.call(ul.children, function (li) {
