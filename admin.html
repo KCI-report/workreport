@@ -137,6 +137,13 @@
   .stk-at { background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:10px; display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 10px; }
   .stk-at b { font-size:18px; color:var(--navy); }
   .stk-at span { font-size:12px; color:var(--sub); }
+  .stk-live { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; margin:0 0 10px; }
+  .stk-live .btn { padding:8px 14px; }
+  .stk-pc { font-size:12px; color:var(--sub); display:inline-flex; align-items:center; }
+  .stk-pc i { width:8px; height:8px; border-radius:50%; background:#9a9d9f; display:inline-block; margin-right:6px; }
+  .stk-pc i.on { background:#2f6b3a; }
+  .stk-reqmsg { font-size:13px; font-weight:600; }
+  .stk-reqmsg.err { color:var(--err); }
   .stk-warn { border-radius:10px; padding:10px 14px; margin-bottom:10px; font-size:13px; line-height:1.5; background:#fffbeb; border:1px solid #f6d58e; color:#7b5a10; }
   .stk-warn.danger { background:#fff5f5; border-color:#feb2b2; color:#9b2c2c; }
   .stk-form { display:flex; gap:8px; margin-bottom:12px; }
@@ -293,6 +300,11 @@
       <h2 id="viewTitle">생산실적 조회</h2>
       <div class="stk hidden" id="stockView">
         <div class="stk-at" id="stkAt"><b>기준 시각 확인 중…</b></div>
+        <div class="stk-live hidden" id="stkLive">
+          <button class="btn" type="button" id="stkNow">ERP에서 지금 조회</button>
+          <span class="stk-pc" id="stkPc"></span>
+          <span class="stk-reqmsg" id="stkReqMsg"></span>
+        </div>
         <div id="stkWarn"></div>
         <div class="stk-note" id="stkState"></div>
         <form class="stk-form" id="stkForm" autocomplete="off">
@@ -362,7 +374,7 @@
 <script>
 (function () {
   'use strict';
-  var ADMIN_VERSION = '1.9.2';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
+  var ADMIN_VERSION = '1.11.0';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
   var SCRIPT_URL = (window.APP_CONFIG && window.APP_CONFIG.SCRIPT_URL) || '';
   var KEY = 'wr_admin_key';
   var PAGE = 300;
@@ -1135,11 +1147,12 @@
   })();
 
   // ---------- 재고 조회 ----------
-  // 사무실 PC 수집 프로그램이 ERP 재고를 올림 (3.0.1: PC가 켜져 있는 동안 1시간마다, 이전: 평일 15:00)
+  // 사무실 PC 수집 프로그램이 ERP 재고를 올림 (3.1.0: [지금 조회] 요청 때·PC 시작 때, 이전: 평일 15:00)
   var STOCK_SLOTS = [15], STOCK_GRACE_MIN = 30;
   var WD = ['일', '월', '화', '수', '목', '금', '토'];
   var stkLast = null;   // 마지막 목록 결과 (목록으로 돌아가기용)
   function wall(s) { return new Date(String(s).replace(' ', 'T') + ':00Z'); }      // 'yyyy-MM-dd HH:mm' → 한국 시각 그대로
+  function wall2(s) { return new Date(String(s).replace(' ', 'T') + (String(s).length > 16 ? '' : ':00') + 'Z'); }   // 초까지 있는 시각
   function nowWall() { return new Date(Date.now() + 9 * 3600000); }
   function wallText(d) {
     var p = function (n) { return ('0' + n).slice(-2); };
@@ -1165,17 +1178,33 @@
       box.appendChild(el('span', '', '사무실 PC 수집 프로그램이 처음 실행되면 표시됩니다.'));
     } else {
       box.appendChild(el('b', '', wallText(wall(res.at)) + ' 기준'));
-      var ev = res.every > 0 ? (res.every % 60 === 0 ? (res.every / 60) + '시간' : res.every + '분') : '';   // 수집 프로그램 3.0 간격
-      box.appendChild(el('span', '', fmt(res.n) + '행 · ERP 재고현황조회(창고선택), 양품+불량 > 0' + (ev ? ' · 사무실 PC가 켜져 있는 동안 ' + ev + '마다 갱신' : '')));
+      box.appendChild(el('span', '', fmt(res.n) + '행 · ERP 재고현황조회(창고선택), 양품+불량 > 0'));
+    }
+    // 1.11.0: ERP 비밀번호 교체 의심 → 재등록 안내 + [지금 조회] 잠금
+    var relog = res.relogin && res.relogin.at ? res.relogin : null;
+    $('stkNow').disabled = !!relog;
+    // 1.10.0 [지금 조회]: 사무실 PC 수집 프로그램 3.1.0 이상이 서버에 연결된 적이 있으면 버튼 표시
+    $('stkLive').classList.toggle('hidden', !res.seen);
+    if (res.seen) {
+      var age = (wall2(res.now) - wall2(res.seen)) / 1000, pc = $('stkPc'); pc.textContent = '';
+      var on = age >= 0 && age <= 90;
+      pc.appendChild(el('i', on ? 'on' : ''));
+      pc.appendChild(document.createTextNode(on ? '사무실 PC 연결됨' : '사무실 PC 응답 없음 · 마지막 연결 ' + wallText(wall2(res.seen))));
     }
     var w = $('stkWarn'); w.textContent = '';
-    var at = res.at ? wall(res.at) : null, exp = expectedSlot();
-    if (res.every > 0) {      // 일정 간격 수집(2.0.0): 평일 08:30~18:30 에 간격의 2배+15분 넘게 갱신이 없으면 안내
+    if (relog) {       // 비밀번호 교체 의심: 계정 잠금 방지를 위해 수집이 멈춘 상태
+      var dr = el('div', 'stk-warn danger');
+      dr.appendChild(el('b', '', 'ERP 비밀번호가 바뀐 것 같습니다 — 재고 조회가 멈췄습니다'));
+      dr.appendChild(el('div', '', '계정 잠금을 막기 위해 자동으로 멈췄습니다 (' + wallText(wall(relog.at)) + '). 사무실 PC에서 재등록해 주세요: 통신기록(2) → 조회요청등록(3) → 시작(5).'));
+      w.appendChild(dr);
+    }
+    var at = res.at ? wall(res.at) : null, exp = res.seen ? null : expectedSlot();   // 요청 조회 방식은 정해진 수집 시각이 없음
+    if (res.every > 0 && !res.seen) {      // 일정 간격 수집(2.0.0): 평일 08:30~18:30 에 간격의 2배+15분 넘게 갱신이 없으면 안내
       var nw = nowWall(), h = nw.getUTCHours() + nw.getUTCMinutes() / 60, wd = nw.getUTCDay();
       var lim = new Date(nw.getTime() - (res.every * 2 + 15) * 60000);
       exp = (wd >= 1 && wd <= 5 && h >= 8.5 && h <= 18.5) ? lim : null;
     }
-    if (res.err && res.err.at && (!res.at || res.err.at >= res.at)) {
+    if (relog) { /* 위 안내로 충분 */ } else if (res.err && res.err.at && (!res.at || res.err.at >= res.at)) {
       var d1 = el('div', 'stk-warn danger');
       d1.appendChild(el('b', '', '수집 실패 ')); d1.appendChild(document.createTextNode(wallText(wall(res.err.at)) + ' · ' + (res.err.msg || '')));
       w.appendChild(d1);
@@ -1196,7 +1225,7 @@
     stkLoading = api('stockAll').then(function (res) {
       stkLoading = null;
       if (!res.ok) { st.textContent = ''; showStkErr(res.error || '재고를 받지 못했습니다.'); return; }
-      STK = { at: res.at, up: res.up, n: res.n, err: res.err, skip: res.skip, every: res.every, rows: res.rows || [], rel: res.rel || [], t: Date.now() };
+      STK = { at: res.at, up: res.up, n: res.n, err: res.err, skip: res.skip, every: res.every, seen: res.seen, now: res.now, relogin: res.relogin, rows: res.rows || [], rel: res.rel || [], t: Date.now() };
       REL = null;
       stkSave();
       st.textContent = '';
@@ -1214,10 +1243,44 @@
       stkPolling = false;
       if (!res || !res.ok || !STK) return;
       if (res.up !== STK.up || res.n !== STK.n) { stkFetch(); return; }
-      STK.at = res.at; STK.err = res.err; STK.skip = res.skip; STK.every = res.every;
-      stkSave(); stockMeta(STK);
+      stkMetaCopy(res); stkSave(); stockMeta(STK);
     }, function () { stkPolling = false; });
   }, 60000);
+  function stkMetaCopy(res) {
+    ['at', 'err', 'skip', 'every', 'seen', 'now', 'relogin'].forEach(function (k) { STK[k] = res[k]; });
+  }
+  // [ERP에서 지금 조회]: 서버에 요청 → 사무실 PC가 30초 안에 확인해 ERP에서 받아 올림 → 3초마다 결과 확인
+  var stkReqBusy = false;
+  function reqMsg(t, err) { var m = $('stkReqMsg'); m.textContent = t; m.classList.toggle('err', !!err); }
+  $('stkNow').addEventListener('click', function () {
+    if (stkReqBusy) return;
+    stkReqBusy = true; $('stkNow').disabled = true;
+    var end = function (t, err) { stkReqBusy = false; $('stkNow').disabled = false; reqMsg(t, err); };
+    reqMsg('사무실 PC에 조회 요청 중…');
+    api('stockReq').then(function (r) {
+      if (!r || !r.ok) { end((r && r.error) || '요청하지 못했습니다.', true); return; }
+      var req = r.req, t0 = Date.now();
+      var tick = function () {
+        api('stockMeta').then(function (m) {
+          if (!m || !m.ok) { end((m && m.error) || '결과를 확인하지 못했습니다.', true); return; }
+          if (STK) { stkMetaCopy(m); stockMeta(STK); }
+          var sec = Math.round((Date.now() - t0) / 1000);
+          if (m.done && m.done.req === req) {
+            if (m.done.how === 'fail') { end('조회 실패 · 아래 내용을 확인하세요.', true); return; }
+            if (m.done.how === 'same' && STK && m.up === STK.up) { stkSave(); end('완료 · 재고 변동 없음 (' + sec + '초)'); return; }
+            reqMsg('새 재고를 받는 중…');
+            STK && (STK.t = 0);
+            stkFetch().then(function () { end('완료 · 새 재고 반영 (' + Math.round((Date.now() - t0) / 1000) + '초)'); });
+            return;
+          }
+          if (sec > 90) { end('사무실 PC가 응답하지 않습니다. PC가 켜져 있는지, 실시간 등록이 돼 있는지 확인하세요.', true); return; }
+          reqMsg(m.req === req ? '사무실 PC 확인 대기 중… ' + sec + '초' : 'ERP 조회·업로드 중… ' + sec + '초');
+          setTimeout(tick, 3000);
+        }, function () { end('서버에 연결할 수 없습니다.', true); });
+      };
+      setTimeout(tick, 2000);
+    }, function () { end('서버에 연결할 수 없습니다.', true); });
+  });
   function showStkErr(msg) { var o = $('stkOut'); o.textContent = ''; o.appendChild(el('div', 'stk-warn danger', msg)); }
   function stockOpen() {
     if (!STK) { STK = stkLoad(); REL = null; }
