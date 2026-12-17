@@ -268,8 +268,11 @@
   .set-list { list-style:none; margin:0 0 16px; padding:0; max-width:460px; }
   .set-row { display:flex; align-items:center; gap:8px; border:1px solid var(--line); border-top:0; background:#fff; padding:8px 10px; }
   .set-row:first-child { border-top:1px solid var(--line); }
-  .set-mv { width:30px; height:30px; border:1px solid #cfd0cc; background:#fff; border-radius:2px; cursor:pointer; font-size:12px; color:var(--text); flex:0 0 auto; }
-  .set-mv:disabled { color:#c9c9c2; cursor:default; }
+  .set-grip { display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; margin:-4px 0; flex:0 0 auto; color:#b0b3b5; cursor:grab; touch-action:none; }
+  .set-grip:active { cursor:grabbing; }
+  .set-grip svg { width:18px; height:18px; fill:currentColor; }
+  .set-row { user-select:none; -webkit-user-select:none; }
+  .set-row.drag { background:var(--sel); box-shadow:0 3px 10px rgba(0,0,0,.14); position:relative; z-index:2; }
   .set-nm { flex:1; font-size:14px; }
   .set-show { display:inline-flex; align-items:center; gap:5px; font-size:13px; color:var(--sub); cursor:pointer; }
   .set-btns { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
@@ -372,7 +375,7 @@
       <button class="btn ghost more hidden" type="button" id="btnMore">더 보기</button>
       </div>
       <div class="hidden" id="settingsView">
-        <p class="set-help">메뉴 순서를 바꾸거나, 쓰지 않는 메뉴를 숨길 수 있습니다. 이 설정은 관리자 페이지 전체(폰·PC)에 함께 적용됩니다.</p>
+        <p class="set-help">왼쪽 손잡이를 잡아 끌어 순서를 바꾸고, "표시"를 꺼서 메뉴를 숨길 수 있습니다. 바꾼 뒤 저장을 누르세요. 이 설정은 관리자 페이지 전체(폰·PC)에 함께 적용됩니다.</p>
         <ul id="setList" class="set-list"></ul>
         <div class="set-btns"><button type="button" class="btn" id="setSave">저장</button><button type="button" class="btn ghost" id="setReset">기본값으로</button><span class="set-msg" id="setMsg"></span></div>
       </div>
@@ -384,7 +387,7 @@
 <script>
 (function () {
   'use strict';
-  var ADMIN_VERSION = '1.12.0';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
+  var ADMIN_VERSION = '1.13.0';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
   var SCRIPT_URL = (window.APP_CONFIG && window.APP_CONFIG.SCRIPT_URL) || '';
   var KEY = 'wr_admin_key';
   var PAGE = 300;
@@ -517,19 +520,53 @@
   }
   function drawSetList() {
     var ul = $('setList'); ul.textContent = '';
-    setDraft.forEach(function (c, i) {
-      var li = el('li', 'set-row');
-      var up = el('button', 'set-mv', '▲'); up.type = 'button'; up.disabled = i === 0;
-      up.addEventListener('click', function () { var t = setDraft[i - 1]; setDraft[i - 1] = setDraft[i]; setDraft[i] = t; drawSetList(); });
-      var dn = el('button', 'set-mv', '▼'); dn.type = 'button'; dn.disabled = i === setDraft.length - 1;
-      dn.addEventListener('click', function () { var t = setDraft[i + 1]; setDraft[i + 1] = setDraft[i]; setDraft[i] = t; drawSetList(); });
+    setDraft.forEach(function (c) {
+      var li = el('li', 'set-row'); li.setAttribute('data-v', c.v);
+      var grip = el('span', 'set-grip'); grip.title = '잡아서 끌기';
+      grip.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="5" r="1.5"/><circle cx="15" cy="5" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="15" cy="19" r="1.5"/></svg>';
+      grip.addEventListener('pointerdown', function (e) { dragStart(e, li); });
       var nm = el('span', 'set-nm', MENU[c.v].label);
       var lab = el('label', 'set-show'); var cbx = document.createElement('input'); cbx.type = 'checkbox'; cbx.checked = !c.hide;
       cbx.addEventListener('change', function () { c.hide = !cbx.checked; });
       lab.appendChild(cbx); lab.appendChild(document.createTextNode('표시'));
-      li.appendChild(up); li.appendChild(dn); li.appendChild(nm); li.appendChild(lab);
+      li.appendChild(grip); li.appendChild(nm); li.appendChild(lab);
       ul.appendChild(li);
     });
+  }
+  // 줄을 잡아 끌어 순서 바꾸기 (마우스·터치 공통: pointer 이벤트)
+  var dragLi = null;
+  function dragStart(e, li) {
+    e.preventDefault();
+    dragLi = li; li.classList.add('drag');
+    var g = e.currentTarget;
+    try { g.setPointerCapture(e.pointerId); } catch (_) {}
+    g.addEventListener('pointermove', dragMove);
+    g.addEventListener('pointerup', dragEnd);
+    g.addEventListener('pointercancel', dragEnd);
+  }
+  function dragMove(e) {
+    if (!dragLi) return;
+    e.preventDefault();
+    var ul = $('setList'), y = e.clientY, before = null;
+    Array.prototype.forEach.call(ul.children, function (r) {
+      if (r === dragLi || before) return;
+      var rc = r.getBoundingClientRect();
+      if (y < rc.top + rc.height / 2) before = r;
+    });
+    if (before !== dragLi) ul.insertBefore(dragLi, before);
+  }
+  function dragEnd(e) {
+    var g = e.currentTarget;
+    g.removeEventListener('pointermove', dragMove);
+    g.removeEventListener('pointerup', dragEnd);
+    g.removeEventListener('pointercancel', dragEnd);
+    try { g.releasePointerCapture(e.pointerId); } catch (_) {}
+    if (dragLi) dragLi.classList.remove('drag');
+    var ul = $('setList');
+    setDraft = Array.prototype.map.call(ul.children, function (li) {
+      var v = li.getAttribute('data-v'); for (var i = 0; i < setDraft.length; i++) if (setDraft[i].v === v) return setDraft[i];
+    });
+    dragLi = null;
   }
   function setMsg(t, err) { var m = $('setMsg'); m.textContent = t; m.classList.toggle('err', !!err); }
   function setView(v) {
