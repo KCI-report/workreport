@@ -260,6 +260,21 @@
     .side-ft button { padding:0; }
     main { padding:14px 12px 30px; }
   }
+  /* 메뉴 설정(1.12.0) */
+  .side-set { display:flex; align-items:center; gap:8px; width:100%; border:0; border-radius:0; background:transparent; color:var(--side-t); padding:8px 0; cursor:pointer; font-size:12px; text-align:left; }
+  .side-set svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+  .side-set:hover, .side-set.on { color:#fff; }
+  .set-help { font-size:13px; color:var(--sub); margin:2px 0 14px; line-height:1.5; }
+  .set-list { list-style:none; margin:0 0 16px; padding:0; max-width:460px; }
+  .set-row { display:flex; align-items:center; gap:8px; border:1px solid var(--line); border-top:0; background:#fff; padding:8px 10px; }
+  .set-row:first-child { border-top:1px solid var(--line); }
+  .set-mv { width:30px; height:30px; border:1px solid #cfd0cc; background:#fff; border-radius:2px; cursor:pointer; font-size:12px; color:var(--text); flex:0 0 auto; }
+  .set-mv:disabled { color:#c9c9c2; cursor:default; }
+  .set-nm { flex:1; font-size:14px; }
+  .set-show { display:inline-flex; align-items:center; gap:5px; font-size:13px; color:var(--sub); cursor:pointer; }
+  .set-btns { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .set-msg { font-size:13px; color:var(--ok); }
+  .set-msg.err { color:var(--err); }
 </style>
 </head>
 <body>
@@ -282,18 +297,8 @@
 <div id="appView" class="hidden">
   <div class="layout">
     <nav id="side">
-     <div id="menu">
-      <div class="grp">생산</div>
-      <button data-v="records" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg><span>실적 조회</span></button>
-      <button data-v="summary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5H6l6 7-6 7h12"/></svg><span>집계</span></button>
-      <div class="grp">재고·품목</div>
-      <button data-v="stock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg><span>품목·재고 조회</span></button>
-      <div class="grp">관리</div>
-      <button data-v="workers"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.5a3.5 3.5 0 010 7M21.5 20c0-2.8-1.6-4.8-4-5.6"/></svg><span>작업자</span></button>
-      <button data-v="master"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7l-4-4zM14 3v4h4M12 17v-6M9.5 13.5L12 11l2.5 2.5"/></svg><span>품목 업데이트</span></button>
-      <button data-v="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 102.5-6M3.5 4v4h4M12 8v4l3 2"/></svg><span>변경 이력</span></button>
-     </div>
-     <div class="side-ft"><span id="serverInfo"></span><button type="button" id="btnLogout">로그아웃</button></div>
+     <div id="menu"></div>
+     <div class="side-ft"><button type="button" id="btnSettings" class="side-set"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M4.2 7l2.6 1.5M17.2 15.5l2.6 1.5M4.2 17l2.6-1.5M17.2 8.5l2.6-1.5"/></svg><span>메뉴 설정</span></button><span id="serverInfo"></span><button type="button" id="btnLogout">로그아웃</button></div>
     </nav>
     <main>
       <div id="capBox"></div>
@@ -301,7 +306,7 @@
       <div class="stk hidden" id="stockView">
         <div class="stk-at" id="stkAt"><b>기준 시각 확인 중…</b></div>
         <div class="stk-live hidden" id="stkLive">
-          <button class="btn" type="button" id="stkNow">ERP에서 지금 조회</button>
+          <button class="btn" type="button" id="stkNow">UPDATE</button>
           <span class="stk-pc" id="stkPc"></span>
           <span class="stk-reqmsg" id="stkReqMsg"></span>
         </div>
@@ -366,6 +371,11 @@
       <div class="grid-wrap"><table id="grid"></table></div>
       <button class="btn ghost more hidden" type="button" id="btnMore">더 보기</button>
       </div>
+      <div class="hidden" id="settingsView">
+        <p class="set-help">메뉴 순서를 바꾸거나, 쓰지 않는 메뉴를 숨길 수 있습니다. 이 설정은 관리자 페이지 전체(폰·PC)에 함께 적용됩니다.</p>
+        <ul id="setList" class="set-list"></ul>
+        <div class="set-btns"><button type="button" class="btn" id="setSave">저장</button><button type="button" class="btn ghost" id="setReset">기본값으로</button><span class="set-msg" id="setMsg"></span></div>
+      </div>
     </main>
   </div>
 </div>
@@ -374,7 +384,7 @@
 <script>
 (function () {
   'use strict';
-  var ADMIN_VERSION = '1.11.0';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
+  var ADMIN_VERSION = '1.12.0';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
   var SCRIPT_URL = (window.APP_CONFIG && window.APP_CONFIG.SCRIPT_URL) || '';
   var KEY = 'wr_admin_key';
   var PAGE = 300;
@@ -439,6 +449,10 @@
       cb.appendChild(d);
     });
     $('serverInfo').textContent = '관리자 ' + ADMIN_VERSION + ' · 서버 ' + (res.server || '-') + ' · 오늘 ' + (res.today || kst());
+    if (res.menu != null) {   // 저장된 메뉴 순서·숨김 반영
+      loadMenu(res.menu); renderMenu();
+      if (view !== 'settings' && view !== 'stock' && menuOrdered().some(function (c) { return c.v === view && c.hide; })) setView(firstVisibleView());
+    }
   }
   $('loginForm').addEventListener('submit', function (e) {
     e.preventDefault();
@@ -463,15 +477,73 @@
     workers: ['fPeriod', 'fWorker', 'fStatus'],
     history: ['fPeriod', 'fWorker']
   };
+  // ---------- 메뉴 (순서·숨김 설정) ----------
+  var MENU_ALL = [
+    { v: 'records', label: '실적 조회', icon: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>' },
+    { v: 'summary', label: '집계', icon: '<path d="M18 5H6l6 7-6 7h12"/>' },
+    { v: 'stock', label: '품목·재고 조회', icon: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM12 12l8-4.5M12 12v9M12 12L4 7.5"/>' },
+    { v: 'workers', label: '작업자', icon: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.5a3.5 3.5 0 010 7M21.5 20c0-2.8-1.6-4.8-4-5.6"/>' },
+    { v: 'master', label: '품목 업데이트', icon: '<path d="M14 3H6v18h12V7l-4-4zM14 3v4h4M12 17v-6M9.5 13.5L12 11l2.5 2.5"/>' },
+    { v: 'history', label: '변경 이력', icon: '<path d="M3.5 12a8.5 8.5 0 102.5-6M3.5 4v4h4M12 8v4l3 2"/>' }
+  ];
+  var MENU = {}; MENU_ALL.forEach(function (m) { MENU[m.v] = m; });
+  var menuCfg = MENU_ALL.map(function (m) { return { v: m.v, hide: false }; });   // 기본: 전체 표시, 기본 순서
+  function menuOrdered() {   // 저장된 순서대로, 빠진 항목은 보이게 뒤에 붙임
+    var out = [], seen = {};
+    menuCfg.forEach(function (c) { if (c && MENU[c.v] && !seen[c.v]) { seen[c.v] = 1; out.push({ v: c.v, hide: !!c.hide }); } });
+    MENU_ALL.forEach(function (m) { if (!seen[m.v]) out.push({ v: m.v, hide: false }); });
+    return out;
+  }
+  function loadMenu(str) {
+    try { var a = JSON.parse(str || ''); if (Array.isArray(a) && a.length) menuCfg = a.filter(function (c) { return c && MENU[c.v]; }).map(function (c) { return { v: c.v, hide: !!c.hide }; }); } catch (e) {}
+  }
+  function firstVisibleView() { var o = menuOrdered().filter(function (c) { return !c.hide; }); return o.length ? o[0].v : 'records'; }
+  function renderMenu() {
+    var m = $('menu'); m.textContent = '';
+    menuOrdered().forEach(function (c) {
+      if (c.hide) return;
+      var def = MENU[c.v];
+      var b = el('button'); b.setAttribute('data-v', c.v); if (c.v === view) b.className = 'on';
+      b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + def.icon + '</svg><span>' + def.label + '</span>';
+      b.addEventListener('click', function () { setView(c.v); });
+      m.appendChild(b);
+    });
+  }
+  // 메뉴 설정 화면
+  var setDraft = [];
+  function openSettings() {
+    setDraft = menuOrdered().map(function (c) { return { v: c.v, hide: !!c.hide }; });
+    $('setMsg').textContent = ''; drawSetList();
+  }
+  function drawSetList() {
+    var ul = $('setList'); ul.textContent = '';
+    setDraft.forEach(function (c, i) {
+      var li = el('li', 'set-row');
+      var up = el('button', 'set-mv', '▲'); up.type = 'button'; up.disabled = i === 0;
+      up.addEventListener('click', function () { var t = setDraft[i - 1]; setDraft[i - 1] = setDraft[i]; setDraft[i] = t; drawSetList(); });
+      var dn = el('button', 'set-mv', '▼'); dn.type = 'button'; dn.disabled = i === setDraft.length - 1;
+      dn.addEventListener('click', function () { var t = setDraft[i + 1]; setDraft[i + 1] = setDraft[i]; setDraft[i] = t; drawSetList(); });
+      var nm = el('span', 'set-nm', MENU[c.v].label);
+      var lab = el('label', 'set-show'); var cbx = document.createElement('input'); cbx.type = 'checkbox'; cbx.checked = !c.hide;
+      cbx.addEventListener('change', function () { c.hide = !cbx.checked; });
+      lab.appendChild(cbx); lab.appendChild(document.createTextNode('표시'));
+      li.appendChild(up); li.appendChild(dn); li.appendChild(nm); li.appendChild(lab);
+      ul.appendChild(li);
+    });
+  }
+  function setMsg(t, err) { var m = $('setMsg'); m.textContent = t; m.classList.toggle('err', !!err); }
   function setView(v) {
     view = v;
+    $('btnSettings').classList.toggle('on', v === 'settings');
     Array.prototype.forEach.call($('menu').querySelectorAll('button'), function (b) { b.classList.toggle('on', b.getAttribute('data-v') === v); });
-    $('viewTitle').textContent = TITLES[v];
-    var isS = v === 'stock', isM = v === 'master';
+    $('viewTitle').textContent = v === 'settings' ? '메뉴 설정' : TITLES[v];
+    var isS = v === 'stock', isM = v === 'master', isSet = v === 'settings';
     $('stockView').classList.toggle('hidden', !isS);
     $('masterView').classList.toggle('hidden', !isM);
-    $('stdView').classList.toggle('hidden', isS || isM);
+    $('settingsView').classList.toggle('hidden', !isSet);
+    $('stdView').classList.toggle('hidden', isS || isM || isSet);
     try { history.replaceState(null, '', isS ? '#stock' : location.pathname + location.search); } catch (e) {}
+    if (isSet) { openSettings(); return; }
     if (isS) { stockOpen(); return; }
     if (isM) { openMaster(); return; }
     ['fPeriod', 'fStep', 'fItem', 'fWorker', 'fBad', 'fGroup', 'fStatus'].forEach(function (id) {
@@ -481,8 +553,19 @@
     $('fPeriod').querySelector('span').textContent = v === 'history' ? '변경일' : v === 'workers' ? '입력 건수 집계 기간' : '작업일자';
     run();
   }
-  Array.prototype.forEach.call($('menu').querySelectorAll('button'), function (b) {
-    b.addEventListener('click', function () { setView(b.getAttribute('data-v')); });
+  renderMenu();   // 초기 메뉴(기본). 서버 설정은 ping 응답에서 반영
+  $('btnSettings').addEventListener('click', function () { setView('settings'); });
+  $('setReset').addEventListener('click', function () { setDraft = MENU_ALL.map(function (m) { return { v: m.v, hide: false }; }); drawSetList(); setMsg(''); });
+  $('setSave').addEventListener('click', function () {
+    if (!setDraft.some(function (c) { return !c.hide; })) { setMsg('최소 한 개 메뉴는 표시해야 합니다.', true); return; }
+    menuCfg = setDraft.map(function (c) { return { v: c.v, hide: !!c.hide }; });
+    renderMenu();
+    $('setSave').disabled = true; setMsg('저장 중…');
+    api('menuSet', { menu: JSON.stringify(menuCfg) }).then(function (res) {
+      $('setSave').disabled = false;
+      if (res && res.ok) { loadMenu(res.menu); renderMenu(); setMsg('저장했습니다. (폰·PC에 함께 적용됩니다)'); }
+      else setMsg((res && res.error) || '저장하지 못했습니다.', true);
+    }, function () { $('setSave').disabled = false; setMsg('서버에 연결할 수 없습니다.', true); });
   });
 
   // ---------- 기간 빠른 선택 ----------
