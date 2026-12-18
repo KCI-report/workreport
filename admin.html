@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>작업일보 관리자 조회</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <script src="config.js"></script>
 <style>
   /* 1.9.0 색: 차콜 + 머스터드 (차콜=메뉴·기본 버튼, 머스터드=조회 버튼·선택 표시에만) */
@@ -278,6 +279,77 @@
   .set-btns { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
   .set-msg { font-size:13px; color:var(--ok); }
   .set-msg.err { color:var(--err); }
+
+  /* ===== 1.15.1 화면 스타일: 라이트 블루 (작업일보 앱과 같은 색, 위의 1.9.0 스타일을 덮어씀) ===== */
+  :root { --navy:#18212b; --navy-2:#2b3742; --bg:#eceff2; --line:#d5dae0; --text:#18212b; --sub:#5a6573;
+          --err:#c62828; --ok:#2e7d32; --sel:#e8f0fb; --acc:#1565c0; --side:#ffffff; --side-2:#e8f0fb; --side-t:#3d4752; }
+  body { font-family:"Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+  nav#side { background:#fff; border-right:1px solid var(--line); }
+  nav#side::before { content:"작업일보 관리자"; display:block; padding:20px 18px 6px; font-weight:800; font-size:16px; color:var(--text); }
+  nav button { color:var(--side-t); font-weight:600; border-left:0; margin:2px 8px; width:calc(100% - 16px); border-radius:8px; padding:10px 12px; }
+  nav button:hover { background:#f3f5f7; color:var(--text); }
+  nav button.on { background:var(--sel); color:var(--acc); font-weight:700; }
+  .side-ft { border-top:1px solid var(--line); color:var(--sub); }
+  .side-ft button, .side-set { color:var(--sub); }
+  .side-set:hover, .side-set.on, .side-ft button:hover { color:var(--acc); }
+  h2 { font-weight:800; font-size:20px; }
+  .cond, .kpi, .grid-wrap, .addbox, .mcard, .capwarn, .stk-at, .stk-warn, .stk-card, .stk-list, .colpanel, .drop, .mwarn, .login .box { border-radius:10px; }
+  .f input, .f select, .btn, td.act button, .colpanel li button, .stk-form input, .login input[type=password] { border-radius:8px; }
+  .f input, .f select { border-color:#c3cad2; padding:8px 10px; }
+  .btn, .btn.go, #stkForm .btn, #btnLogin { background:var(--acc); color:#fff; font-weight:700; }
+  .btn.ghost { background:#fff; color:var(--text); border:1px solid var(--line); }
+  .quick { gap:4px; }
+  .quick button { border-radius:6px; margin-left:0; border-color:var(--line); color:var(--sub); }
+  .quick button:hover { background:var(--sel); color:var(--acc); border-color:#bbd3f2; }
+  .kpis { gap:10px; border:0; background:transparent; }
+  .kpi, .kpi:last-child { border:1px solid var(--line); }
+  .kpi span { font-size:12px; font-weight:600; color:var(--sub); }
+  .kpi b { font-size:22px; font-weight:800; }
+  th { background:#f3f5f7; color:var(--sub); font-weight:700; }
+  th .ar { color:var(--acc); }
+  td { border-bottom-color:#e7eaee; }
+  tr:hover td { background:#f5f9ff; }
+  tr.total td { background:#fff; border-top:2px solid var(--text); }
+  th.dragover { box-shadow:inset 3px 0 0 var(--acc); }
+  .st { border-radius:999px; }
+  .stk-at b, .stk-head .code, .stk-list .c, .stk-rel .c, summary { color:var(--acc); }
+  .stk-head { background:#f7f9fc; }
+  .drop { border-color:#b6c3d4; background:#f8fafc; }
+  @media (max-width: 860px) {
+    nav#side { border-right:0; border-bottom:1px solid var(--line); }
+    nav#side::before { display:none; }
+    nav button { margin:0; width:auto; border-radius:0; padding:12px 12px 9px; }
+    nav button.on { background:transparent; border-bottom-color:var(--acc); }
+    .side-ft { border-top:0; border-bottom:1px solid var(--line); }
+  }
+
+  /* ===== 1.15.1 다듬기: 템플릿 느낌 줄이기 (요약은 한 줄 띠, 작은 모서리, 메뉴는 왼쪽 막대) ===== */
+  .cond, .grid-wrap, .addbox, .mcard, .capwarn, .stk-at, .stk-warn, .stk-card, .stk-list, .colpanel, .drop, .mwarn, .login .box { border-radius:4px; }
+  .f input, .f select, .btn, td.act button, .colpanel li button, .stk-form input, .login input[type=password] { border-radius:4px; }
+  nav#side::before { padding:18px 18px 12px; border-bottom:1px solid var(--line); margin-bottom:6px; }
+  nav button { margin:0; width:100%; border-radius:0; border-left:3px solid transparent; padding:10px 16px 10px 15px; }
+  nav button:hover { background:#f3f5f7; }
+  nav button.on { background:#f3f6fa; color:var(--acc); border-left-color:var(--acc); }
+  .kpis { gap:0; border:1px solid var(--line); border-radius:4px; background:#fff; overflow:hidden; }
+  .kpi, .kpi:last-child { border:0; border-right:1px solid var(--line); border-radius:0; }
+  .kpi:last-child { border-right:0; }
+  .quick { gap:0; }
+  .quick button { border-radius:0; margin-left:-1px; }
+  .quick button:first-child { margin-left:0; border-radius:4px 0 0 4px; }
+  .quick button:last-child { border-radius:0 4px 4px 0; }
+  .quick button:hover { position:relative; }
+  th { background:#eef1f4; color:#3d4752; border-bottom:1px solid #c9d0d8; }
+  .st { border-radius:3px; }
+  @media (max-width: 860px) {
+    nav#side::before { display:none; }
+    nav button { width:auto; border-left:0; border-bottom:3px solid transparent; padding:12px 12px 9px; }
+    nav button.on { background:transparent; border-bottom-color:var(--acc); }
+    .kpi:nth-child(3) { border-right:0; }
+    .kpi:nth-child(-n+3) { border-bottom:1px solid var(--line); }
+    .toolbar { flex-wrap:wrap; }
+    .toolbar .info { flex:1 0 100%; }
+    .addbox .ttl { flex:1 0 100%; margin:0; }
+  }
 </style>
 </head>
 <body>
@@ -387,7 +459,7 @@
 <script>
 (function () {
   'use strict';
-  var ADMIN_VERSION = '1.15.0';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
+  var ADMIN_VERSION = '1.15.1';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
   var SCRIPT_URL = (window.APP_CONFIG && window.APP_CONFIG.SCRIPT_URL) || '';
   var KEY = 'wr_admin_key';
   var PAGE = 300;
