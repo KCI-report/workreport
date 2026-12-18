@@ -350,6 +350,27 @@
     .toolbar .info { flex:1 0 100%; }
     .addbox .ttl { flex:1 0 100%; margin:0; }
   }
+  /* 1.16.0: 재고 변동 색, 최근 생산, 실적 수정 */
+  table.stkt td.chg-up { background:#dceafd; font-weight:700; cursor:pointer; }
+  table.stkt td.chg-dn { background:#ffe7cc; font-weight:700; cursor:pointer; }
+  table.stkt td .old { display:none; font-size:11px; font-weight:400; color:var(--sub); }
+  table.stkt td.show-old .old { display:block; }
+  .stk-chg i { display:inline-block; width:10px; height:10px; border-radius:2px; vertical-align:-1px; margin:0 3px 0 6px; }
+  .stk-chg i.up { background:#dceafd; border:1px solid #9cc0ef; } .stk-chg i.dn { background:#ffe7cc; border:1px solid #f3b878; }
+  .stk-prod { margin-top:12px; }
+  .stk-prod .ph { display:flex; align-items:center; gap:8px; padding:10px 14px; border-bottom:1px solid var(--line); background:#f7f9fc; }
+  .stk-prod .ph h4 { margin:0; flex:1; font-size:13px; font-weight:700; color:var(--sub); }
+  .stk-prod .ph button { border:0; background:none; padding:0; color:var(--acc); font-size:12px; font-weight:600; cursor:pointer; }
+  .stk-prod .sumline { padding:9px 14px; font-size:13px; color:var(--sub); border-bottom:1px solid #eef1f5; line-height:1.6; }
+  .stk-prod .sumline b { color:var(--text); }
+  .stk-prod .sumline .bd { color:var(--err); }
+  .stk-prod .more { padding:8px 14px; font-size:12px; color:var(--sub); }
+  .addbox .num-in { width:96px; text-align:right; }
+  #editBox { border-color:var(--acc); }
+  #editMsg { margin:10px 0 0; }
+  /* 수정·삭제·허용 버튼 열은 표를 옆으로 밀어도 오른쪽에 고정 */
+  #grid td.act { position:sticky; right:0; background:#fff; box-shadow:-1px 0 0 var(--line); }
+  #grid:has(td.act) thead th:last-child { position:sticky; right:0; z-index:2; box-shadow:-1px 0 0 var(--line); }
 </style>
 </head>
 <body>
@@ -436,6 +457,18 @@
         <button class="btn" type="submit" id="btnAdd">추가</button>
         <span class="addmsg" id="addMsg"></span>
       </form>
+      <form class="addbox hidden" id="editBox" autocomplete="off">
+        <span class="ttl" id="editTtl">실적 수정</span>
+        <label class="f"><span>작업일자</span><input type="date" id="eDate"></label>
+        <label class="f"><span>공정</span><select id="eStep"><option>SMT</option><option>수삽</option><option>기능</option><option>코팅</option></select></label>
+        <label class="f"><span>품목코드</span><input type="text" id="eCode" autocapitalize="characters"></label>
+        <label class="f"><span>생산수량</span><input type="number" id="eQty" class="num-in" min="0" step="1" inputmode="numeric"></label>
+        <label class="f"><span>불량수량</span><input type="number" id="eBad" class="num-in" min="0" step="1" inputmode="numeric"></label>
+        <label class="f"><span>비고</span><input type="text" id="eNote" maxlength="200"></label>
+        <button class="btn" type="submit" id="eSave">저장</button>
+        <button class="btn ghost" type="button" id="eCancel">취소</button>
+      </form>
+      <div class="mstatus hidden" id="editMsg"></div>
       <div class="kpis" id="kpis"></div>
       <div class="toolbar">
         <span class="info" id="info"></span>
@@ -459,7 +492,7 @@
 <script>
 (function () {
   'use strict';
-  var ADMIN_VERSION = '1.15.1';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
+  var ADMIN_VERSION = '1.16.0';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
   var SCRIPT_URL = (window.APP_CONFIG && window.APP_CONFIG.SCRIPT_URL) || '';
   var KEY = 'wr_admin_key';
   var PAGE = 300;
@@ -541,13 +574,14 @@
       else { if (!res.adminAuth) clearKey(); showLogin(res.error); }
     });
   });
-  $('btnLogout').addEventListener('click', function () { clearKey(); cache = {}; STK = null; REL = null; try { localStorage.removeItem('wr_stock_cache'); } catch (e) {} showLogin('로그아웃했습니다.'); });
+  $('btnLogout').addEventListener('click', function () { clearKey(); cache = {}; STK = null; REL = null; RECENT = null; try { localStorage.removeItem('wr_stock_cache'); } catch (e) {} showLogin('로그아웃했습니다.'); });
 
   // ---------- 화면 전환 ----------
   var view = location.hash === '#stock' ? 'stock' : 'records';   // admin.html#stock 으로 열면 재고 조회부터
-  var TITLES = { records: '실적 조회', summary: '집계', workers: '작업자', history: '변경 이력', stock: '품목·재고 조회', master: '품목 업데이트' };
+  var TITLES = { records: '실적 조회', edit: '실적 수정·삭제', summary: '집계', workers: '작업자', history: '변경 이력', stock: '품목·재고 조회', master: '품목 업데이트' };
   var SHOW = {
     records: ['fPeriod', 'fStep', 'fItem', 'fWorker', 'fBad'],
+    edit: ['fPeriod', 'fStep', 'fItem', 'fWorker', 'fBad'],
     summary: ['fPeriod', 'fStep', 'fItem', 'fWorker', 'fBad', 'fGroup'],
     workers: ['fPeriod', 'fWorker', 'fStatus'],
     history: ['fPeriod', 'fWorker']
@@ -555,6 +589,7 @@
   // ---------- 메뉴 (순서·숨김 설정) ----------
   var MENU_ALL = [
     { v: 'records', label: '실적 조회', icon: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>' },
+    { v: 'edit', label: '실적 수정·삭제', icon: '<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/>' },
     { v: 'summary', label: '집계', icon: '<path d="M18 5H6l6 7-6 7h12"/>' },
     { v: 'stock', label: '품목·재고 조회', icon: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM12 12l8-4.5M12 12v9M12 12L4 7.5"/>' },
     { v: 'workers', label: '작업자', icon: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.5a3.5 3.5 0 010 7M21.5 20c0-2.8-1.6-4.8-4-5.6"/>' },
@@ -673,6 +708,8 @@
       $(id).classList.toggle('hidden', SHOW[v].indexOf(id) < 0);
     });
     $('addBox').classList.toggle('hidden', v !== 'workers');
+    $('editBox').classList.add('hidden'); editing = null;
+    $('editMsg').classList.add('hidden');
     $('fPeriod').querySelector('span').textContent = v === 'history' ? '변경일' : v === 'workers' ? '입력 건수 집계 기간' : '작업일자';
     run();
   }
@@ -792,7 +829,7 @@
   }
   function cell(col, v) {
     var td = el('td', col.num ? 'num' : '');
-    if (col.action) { return actionCell(v); }
+    if (col.action) { return col.action === 'record' ? recordCell(v) : actionCell(v); }
     if (col.status) { var s = el('span', 'st ' + (v === '허용' ? 'ok' : v === '미허용' ? 'no' : 'wait'), v); td.appendChild(s); return td; }
     if (col.num && col.pct) { td.textContent = v; return td; }
     if (col.num) { td.textContent = v === '' || v == null ? '' : fmt(v); if (col.bad && Number(v) > 0) td.className = 'num bad'; return td; }
@@ -934,6 +971,26 @@
           $('info').textContent = from + ' ~ ' + to + ' · 원자료 ' + fmt(f.rows.length) + '건 기준' + src + note;
         }
       });
+    } else if (v === 'edit') {
+      fetchOnce('records', from, to, force).then(function (res) {
+        if (view !== v) return;
+        if (!res.ok) return fail(res);
+        var f = filterRecords(res), H = f.H;
+        if (H['입력ID'] == null) return fail({ error: '서버(' + (res.server || '현재 배포본') + ')가 실적 수정을 지원하지 않습니다. Apps Script를 최신 Code.gs(1.16.0)로 바꾸고 [배포 관리 → 편집 → 새 버전]으로 배포하세요.' });
+        kpis(null);
+        var show = ['작업일자', '공정', '품목코드', '모델규격', '작업자', '생산수량', '불량수량', '양품수량', '비고', '입력일시', '수정일시'];
+        var nums = { '생산수량': 1, '불량수량': 1, '양품수량': 1 };
+        var thisYear = kst().slice(0, 4);
+        var rows = f.rows.slice().reverse().map(function (r) {
+          return show.map(function (h) { return r[H[h]]; }).concat([{
+            id: r[H['입력ID']], date: r[H['작업일자']], step: r[H['공정']], code: r[H['품목코드']], qty: r[H['생산수량']],
+            bad: r[H['불량수량']], note: r[H['비고']], worker: r[H['작업자']], at: r[H['입력일시']],
+            old: String(r[H['작업일자']]).slice(0, 4) < thisYear }]);
+        });
+        setTable({ cols: show.map(function (h) { return { name: h, num: !!nums[h], bad: h === '불량수량' }; }).concat([{ name: '관리', action: 'record' }]),
+                   rows: rows, total: null, csv: null });
+        $('info').textContent = from + ' ~ ' + to + ' · ' + fmt(rows.length) + '건 (최근 입력이 위) · 수정·삭제한 내용은 변경 이력에 남습니다.';
+      });
     } else if (v === 'workers') {
       Promise.all([api('workers'), fetchOnce('records', from, to, force)]).then(function (a) {
         if (view !== v) return;
@@ -977,9 +1034,9 @@
         var wk = $('worker').value.trim().toLowerCase();
         var rows = res.rows.filter(function (r) { return !wk || String(r[3]).toLowerCase().indexOf(wk) >= 0; });
         kpis([['변경 건수', fmt(rows.length)],
-              ['수정', fmt(rows.filter(function (r) { return r[1] === '수정'; }).length)],
-              ['삭제', fmt(rows.filter(function (r) { return r[1] === '삭제'; }).length), rows.some(function (r) { return r[1] === '삭제'; })],
-              ['기타', fmt(rows.filter(function (r) { return r[1] !== '수정' && r[1] !== '삭제'; }).length)]]);
+              ['수정', fmt(rows.filter(function (r) { return /수정$/.test(r[1]); }).length)],
+              ['삭제', fmt(rows.filter(function (r) { return /삭제$/.test(r[1]); }).length), rows.some(function (r) { return /삭제$/.test(r[1]); })],
+              ['기타', fmt(rows.filter(function (r) { return !/(수정|삭제)$/.test(r[1]); }).length)]]);
         var keep = res.head.map(function (h, i) { return HIDE.indexOf(h) < 0 ? i : -1; }).filter(function (i) { return i >= 0; });
         var hh = keep.map(function (i) { return res.head[i]; });
         rows = rows.map(function (r) { return keep.map(function (i) { return r[i]; }); });
@@ -1062,6 +1119,64 @@
     td.appendChild(toggle); td.appendChild(del);
     return td;
   }
+  // ---------- 실적 수정·삭제 (1.16.0) ----------
+  var editing = null;
+  function recordCell(x) {
+    var td = el('td', 'act');
+    if (!x || !x.id) return td;
+    if (x.old) { var t = el('span', 'tag-self', '보관 기록'); t.title = '지난해 보관 파일로 옮긴 기록은 여기서 고칠 수 없습니다.'; td.appendChild(t); return td; }
+    var e = el('button', '', '수정'); e.type = 'button';
+    e.addEventListener('click', function () { openEdit(x); });
+    var d = el('button', 'del', '삭제'); d.type = 'button';
+    d.addEventListener('click', function () {
+      if (!confirm('이 실적을 삭제할까요?\n\n' + x.date + ' · ' + x.step + ' · ' + x.code + '\n생산 ' + fmt(x.qty) + ' · 불량 ' + fmt(x.bad) + ' · ' + x.worker +
+                   '\n\n· 삭제 내용은 변경 이력에 남습니다.\n· 작업자 앱의 내 입력 기록에는 [삭제됨]으로 표시됩니다.')) return;
+      recordOp('recordDelete', { id: x.id });
+    });
+    td.appendChild(e); td.appendChild(d);
+    return td;
+  }
+  function editMsg(text, ok) {
+    var m = $('editMsg'); m.textContent = text || ''; m.className = 'mstatus ' + (ok ? 'ok' : 'err'); m.classList.toggle('hidden', !text);
+  }
+  function openEdit(x) {
+    editing = x;
+    $('editTtl').textContent = '실적 수정 · ' + x.worker + ' · ' + String(x.at).slice(5, 16) + ' 입력';
+    $('eDate').value = x.date; $('eStep').value = x.step; $('eCode').value = x.code;
+    $('eQty').value = x.qty; $('eBad').value = x.bad || 0; $('eNote').value = x.note || '';
+    editMsg('');
+    $('editBox').classList.remove('hidden');
+    $('editBox').scrollIntoView({ block: 'nearest' });
+    $('eQty').focus();
+  }
+  $('eCancel').addEventListener('click', function () { editing = null; $('editBox').classList.add('hidden'); });
+  $('eCode').addEventListener('input', function () { var p = this.selectionStart; this.value = this.value.toUpperCase(); try { this.setSelectionRange(p, p); } catch (e) {} });
+  $('editBox').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (!editing) return;
+    var q = $('eQty').value.trim(), b = $('eBad').value.trim() || '0';
+    var rec = { date: $('eDate').value, step: $('eStep').value, itemCode: $('eCode').value.trim(), qty: Number(q), defect: Number(b), note: $('eNote').value.trim() };
+    var bad = !rec.date ? '작업일자를 입력하세요.' : !rec.itemCode ? '품목코드를 입력하세요.'
+            : (q === '' || !Number.isInteger(rec.qty) || rec.qty < 0) ? '생산수량은 0 이상의 정수로 입력하세요.'
+            : (!Number.isInteger(rec.defect) || rec.defect < 0) ? '불량수량은 0 이상의 정수로 입력하세요.'
+            : rec.defect > rec.qty ? '불량수량이 생산수량보다 많습니다.' : '';
+    if (bad) { editMsg(bad, false); return; }
+    $('eSave').disabled = true;
+    recordOp('recordUpdate', { id: editing.id, record: rec }).then(function (res) {
+      $('eSave').disabled = false;
+      if (res.ok) { editing = null; $('editBox').classList.add('hidden'); }
+    });
+  });
+  function recordOp(op, extra) {
+    loading(true);
+    return api(op, extra).then(function (res) {
+      loading(false);
+      editMsg(res.ok ? (res.message || '처리했습니다.') : res.error, res.ok);
+      if (res.ok) { cache = {}; RECENT = null; run(true); }
+      return res;
+    });
+  }
+
   function addMsg(text, ok) { var m = $('addMsg'); m.textContent = text || ''; m.className = 'addmsg ' + (ok ? 'ok' : 'err'); }
   function workerOp(op, extra) {
     loading(true);
@@ -1431,7 +1546,8 @@
     stkLoading = api('stockAll').then(function (res) {
       stkLoading = null;
       if (!res.ok) { st.textContent = ''; showStkErr(res.error || '재고를 받지 못했습니다.'); return; }
-      STK = { at: res.at, up: res.up, n: res.n, err: res.err, skip: res.skip, every: res.every, seen: res.seen, now: res.now, relogin: res.relogin, rows: res.rows || [], rel: res.rel || [], t: Date.now() };
+      STK = { at: res.at, up: res.up, n: res.n, err: res.err, skip: res.skip, every: res.every, seen: res.seen, now: res.now, relogin: res.relogin, rows: res.rows || [], rel: res.rel || [],
+              diff: res.diff || [], dinfo: res.diffInfo || null, t: Date.now() };
       REL = null;
       stkSave();
       st.textContent = '';
@@ -1511,7 +1627,9 @@
       var x = stock[c] || (stock[c] = { code: r[2], name: r[3], unit: r[4], spec: r[5], rows: [], good: 0 });
       x.rows.push(r); x.good += Number(r[6]) || 0;
     });
-    REL = { byModel: byModel, bySmt: bySmt, stock: stock };
+    var diff = {};                                   // 1.16.0: 마지막 업데이트에서 바뀐 [품목|창고]
+    (STK.diff || []).forEach(function (r) { diff[U(r[2]) + '|' + String(r[0])] = r; });
+    REL = { byModel: byModel, bySmt: bySmt, stock: stock, diff: diff };
     return REL;
   }
   function itemName(c) {
@@ -1603,36 +1721,130 @@
       list.forEach(function (x) { b2.appendChild(relButton(x, x === c)); });
       card.appendChild(b2);
     }
-    if (!s) {
-      card.appendChild(el('div', 'stk-none', '재고 없음 (수집 자료에 양품·불량 재고가 없습니다)'));
-      out.appendChild(card);
-      return;
-    }
+    var dm = R.diff || {}, dinfo = STK.dinfo;
     var wh = {}, ord = [];
-    s.rows.forEach(function (r) {
+    (s ? s.rows : []).forEach(function (r) {
       var k = String(r[0]);
       if (!wh[k]) { wh[k] = [k, r[1], 0, 0]; ord.push(k); }
       wh[k][2] += Number(r[6]) || 0; wh[k][3] += Number(r[7]) || 0;
     });
+    Object.keys(dm).forEach(function (k) {             // 이번 업데이트에서 0이 된 창고도 표시
+      var d = dm[k];
+      if (U(d[2]) !== c || d[5] || d[6]) return;
+      var w = String(d[0]);
+      if (!wh[w]) { wh[w] = [w, d[1], 0, 0]; ord.push(w); }
+    });
+    if (!ord.length) {
+      card.appendChild(el('div', 'stk-none', '재고 없음 (수집 자료에 양품·불량 재고가 없습니다)'));
+      out.appendChild(card);
+      recentProd(c, out);
+      return;
+    }
     var rows = ord.sort().map(function (k) { return wh[k]; });
     var t = el('table', 'stkt'), tr = el('tr');
     [['창고', 'wh'], ['창고명', ''], ['양품재고', 'num'], ['불량재고', 'num']].forEach(function (h) { tr.appendChild(el('th', h[1], h[0])); });
     var thead = el('thead'); thead.appendChild(tr); t.appendChild(thead);
-    var tb = el('tbody'), sum = [0, 0];
+    var tb = el('tbody'), sum = [0, 0], osum = [0, 0], changed = false;
+    var numCell = function (v, o, extra) {               // 바뀐 숫자는 색칠 (늘어남 파랑 · 줄어듦 주황), 누르면 이전 값
+      var td = el('td', 'num' + extra, fmt(v));
+      if (o !== v) {
+        td.className += o < v ? ' chg-up' : ' chg-dn';
+        td.title = '이전 ' + fmt(o) + ' → ' + fmt(v);
+        td.appendChild(el('span', 'old', '이전 ' + fmt(o)));
+        td.addEventListener('click', function () { td.classList.toggle('show-old'); });
+        changed = true;
+      }
+      return td;
+    };
     rows.forEach(function (r) {
-      var row = el('tr');
+      var row = el('tr'), d = dm[c + '|' + r[0]];
       row.appendChild(el('td', 'wh', r[0]));
       var wn = el('td', 'whn', r[1]); wn.appendChild(el('span', 'whc', r[0])); row.appendChild(wn);
       [2, 3].forEach(function (i, k) {
-        var v = Number(r[i]) || 0; sum[k] += v;
-        row.appendChild(el('td', 'num' + (v === 0 ? ' zero' : (i === 3 ? ' badq' : '')), fmt(v)));
+        var v = Number(r[i]) || 0, o = d ? (Number(d[3 + k]) || 0) : v;
+        sum[k] += v; osum[k] += o;
+        row.appendChild(numCell(v, o, v === 0 ? ' zero' : (i === 3 ? ' badq' : '')));
       });
       tb.appendChild(row);
     });
     var tot = el('tr', 'total'); tot.appendChild(el('td', 'wh', '')); tot.appendChild(el('td', '', '합계'));
-    sum.forEach(function (v) { tot.appendChild(el('td', 'num', fmt(v))); });
+    sum.forEach(function (v, k) { tot.appendChild(numCell(v, osum[k], '')); });
     tb.appendChild(tot); t.appendChild(tb); card.appendChild(t); out.appendChild(card);
+    if (changed && dinfo && dinfo.at) {
+      var lg = el('div', 'stk-note stk-chg');
+      lg.appendChild(document.createTextNode('색칠된 숫자는 ' + wallText(wall(dinfo.at)) + ' 업데이트에서 바뀐 값입니다.'));
+      lg.appendChild(el('i', 'up')); lg.appendChild(document.createTextNode('늘어남'));
+      lg.appendChild(el('i', 'dn')); lg.appendChild(document.createTextNode('줄어듦 · 숫자를 누르면 이전 값이 보입니다.'));
+      out.appendChild(lg);
+    }
     out.appendChild(el('div', 'stk-note', '양품+불량이 0인 창고는 수집 자료에 없어 표시되지 않습니다.'));
+    recentProd(c, out);
+  }
+
+  // ---------- 품목 상세: 최근 생산 실적 (1.16.0) ----------
+  var RECENT = null, RECENT_DAYS = 30, prodToken = 0;
+  function recentRecords() {
+    var to = kst(), from = shift(to, -(RECENT_DAYS - 1));
+    if (RECENT && RECENT.to === to && Date.now() - RECENT.t < 120000) return Promise.resolve(RECENT);
+    return api('records', { from: from, to: to }).then(function (res) {
+      if (!res.ok) return { error: res.error || '불러오지 못했습니다.' };
+      var H = {}; res.head.forEach(function (h, i) { H[h] = i; });
+      RECENT = { t: Date.now(), from: from, to: to, rows: res.rows, H: H };
+      return RECENT;
+    });
+  }
+  function recentProd(c, out) {
+    var my = ++prodToken;
+    var box = el('div', 'stk-card stk-prod'), ph = el('div', 'ph');
+    ph.appendChild(el('h4', '', '최근 ' + RECENT_DAYS + '일 생산'));
+    var go = el('button', '', '실적 조회에서 보기'); go.type = 'button';
+    go.addEventListener('click', function () {
+      $('item').value = itemName(c).code; $('step').value = ''; $('worker').value = ''; $('badOnly').checked = false;
+      setRange('d30'); setView('records');
+    });
+    ph.appendChild(go); box.appendChild(ph);
+    var body = el('div', 'stk-none', '불러오는 중…'); box.appendChild(body);
+    out.appendChild(box);
+    recentRecords().then(function (R) {
+      if (my !== prodToken || !box.isConnected) return;
+      if (R.error) { body.textContent = '생산 실적을 불러오지 못했습니다. ' + R.error; return; }
+      var H = R.H;
+      var list = R.rows.filter(function (r) { return U(r[H['품목코드']]) === c; });
+      if (!list.length) { body.textContent = '최근 ' + RECENT_DAYS + '일 동안 이 품목의 생산 실적이 없습니다.'; return; }
+      body.remove();
+      var bySt = {}, stOrd = [], tq = 0, tb = 0;
+      list.forEach(function (r) {
+        var st = r[H['공정']], q = Number(r[H['생산수량']]) || 0, b = Number(r[H['불량수량']]) || 0;
+        if (!bySt[st]) { bySt[st] = { q: 0, b: 0 }; stOrd.push(st); }
+        bySt[st].q += q; bySt[st].b += b; tq += q; tb += b;
+      });
+      stOrd.sort(function (a, b) { return STEPS.indexOf(a) - STEPS.indexOf(b); });
+      var sl = el('div', 'sumline');
+      sl.appendChild(document.createTextNode(list.length + '건 · 생산 ')); sl.appendChild(el('b', '', fmt(tq)));
+      sl.appendChild(document.createTextNode(' · 불량 ')); sl.appendChild(el('b', tb ? 'bd' : '', fmt(tb) + (tq ? ' (' + pct(tb, tq) + ')' : '')));
+      sl.appendChild(el('br'));
+      sl.appendChild(document.createTextNode(stOrd.map(function (st) { return st + ' ' + fmt(bySt[st].q) + (bySt[st].b ? ' (불량 ' + fmt(bySt[st].b) + ')' : ''); }).join(' · ')));
+      box.appendChild(sl);
+      var sorted = list.slice().sort(function (a, b) {
+        var x = String(a[H['작업일자']]) + String(a[H['입력일시']]), y = String(b[H['작업일자']]) + String(b[H['입력일시']]);
+        return x < y ? 1 : x > y ? -1 : 0;
+      });
+      var t = el('table', 'stkt'), hr = el('tr');
+      [['작업일자', ''], ['공정', ''], ['생산', 'num'], ['불량', 'num'], ['작업자', '']].forEach(function (h) { hr.appendChild(el('th', h[1], h[0])); });
+      var th = el('thead'); th.appendChild(hr); t.appendChild(th);
+      var tbd = el('tbody');
+      sorted.slice(0, 10).forEach(function (r) {
+        var row = el('tr'), b = Number(r[H['불량수량']]) || 0;
+        row.appendChild(el('td', '', String(r[H['작업일자']]).slice(5)));
+        row.appendChild(el('td', '', r[H['공정']]));
+        row.appendChild(el('td', 'num', fmt(r[H['생산수량']])));
+        row.appendChild(el('td', 'num' + (b ? ' badq' : ' zero'), fmt(b)));
+        row.appendChild(el('td', 'whn', r[H['작업자']]));
+        tbd.appendChild(row);
+      });
+      t.appendChild(tbd); box.appendChild(t);
+      if (sorted.length > 10) box.appendChild(el('div', 'more', '최근 10건만 표시 · 전체 ' + fmt(sorted.length) + '건은 [실적 조회에서 보기]'));
+    });
   }
   $('stkForm').addEventListener('submit', function (e) {
     e.preventDefault();
