@@ -212,6 +212,8 @@
   /* 개인정보 수집·이용 안내 (로그인·설정 화면 아래 작은 글씨) */
   .privacy { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line-2); font-size: 12px; color: var(--mute); line-height: 1.6; }
   .privacy p { margin: 0; }
+  .privacy p.pt { font-weight: 700; color: var(--sub); margin-bottom: 2px; }
+  .privacy ul { margin: 0; padding-left: 16px; }
   .privacy summary { display: inline-block; padding: 8px 0 2px; color: var(--sub); font-weight: 600; cursor: pointer; }
   .privacy dl { margin: 6px 0 0; }
   .privacy dt { margin-top: 8px; font-weight: 700; color: var(--sub); }
@@ -338,23 +340,30 @@
     <button class="btn ghost hidden" id="btnCancelSetup">닫기</button>
     <div class="hint" id="masterInfo"></div>
     <div class="hint" id="verInfo"></div>
-    <!-- 개인정보 수집·이용 안내 (내용을 바꾸려면 이 부분의 글자만 고치면 됩니다) -->
+    <!-- 개인정보 수집·이용 및 국외 보관 안내 (내용을 바꾸려면 이 부분의 글자만 고치면 됩니다) -->
     <div class="privacy">
-      <p>작업일보 입력·조회를 위해 이름, 사원번호, 입력한 생산 실적과 접속 기록을 수집하며, 자료는 Google 서버(국외 포함)에 보관됩니다.</p>
+      <p class="pt">개인정보 수집·이용 및 국외 보관 안내</p>
+      <p>작업일보 입력·조회를 위해 이름, 사원번호, 생산 실적 및 접속 기록을 수집하며, 자료는 Google 서버(국외 포함)에 보관됩니다.</p>
       <details>
-        <summary>개인정보 수집·이용 안내 자세히 보기</summary>
+        <summary>자세히 보기</summary>
         <dl>
           <dt>수집 항목</dt>
-          <dd>이름, 사원번호 · 작업일자, 공정, 품목코드, 생산·불량 수량, 비고 · 입력·수정 시각, 최근 로그인 시각 · 기기 확인값(같은 사원번호가 다른 기기에서 쓰이는지 확인하는 용도)</dd>
+          <dd>이름, 사원번호, 작업일자, 공정, 품목코드, 생산·불량 수량, 비고, 입력·수정 시각, 최근 로그인 시각, 기기 확인값(동일 사원번호의 중복 기기 사용 확인용)</dd>
           <dt>이용 목적</dt>
-          <dd>작업일보(생산 실적) 입력·조회·집계, 사용자 확인</dd>
-          <dt>보관 장소</dt>
-          <dd>Google LLC가 운영하는 서버 (Google 스프레드시트·드라이브, 국외에 있을 수 있음)</dd>
-          <dt>보관 기간</dt>
-          <dd>별도로 파기하기 전까지 보관 (올해 기록은 작업일보 시트, 지난해 이전 기록은 연도별 보관 파일)</dd>
+          <dd>작업일보(생산 실적) 입력·조회·집계, 사용자 본인 확인</dd>
+          <dt>보유·이용 기간</dt>
+          <dd>서비스 운영 및 생산 이력 확인이 필요한 기간 동안 보관하며, 더 이상 필요하지 않거나 삭제 요청이 있는 경우 파기합니다.</dd>
+          <dt>국외 이전(보관) 안내</dt>
+          <dd>
+            <ul>
+              <li>이전받는 자: Google LLC (Google 스프레드시트·드라이브)</li>
+              <li>이전 국가: 미국 등 Google 데이터센터 소재국</li>
+              <li>이전 목적 및 방법: 클라우드 데이터 저장·관리(입력 시 네트워크 전송)</li>
+            </ul>
+          </dd>
           <dt>본인 기록 확인·정정</dt>
-          <dd>최근 14일 기록은 앱의 [내 입력 기록]에서 확인·수정할 수 있습니다. 그 밖의 열람·정정·삭제 요청은 아래 문의처로 연락하세요.</dd>
-          <dt>문의</dt>
+          <dd>최근 14일 기록은 앱의 [내 입력 기록]에서 직접 확인·수정할 수 있으며, 그 밖의 열람·정정·삭제 요청은 아래 담당자에게 연락해 주세요.</dd>
+          <dt>담당자</dt>
           <dd>생산관리팀</dd>
         </dl>
       </details>
@@ -495,7 +504,7 @@
   var DEMO = !URL_;
   var K = { user: 'wr_user', hist: 'wr_hist', master: 'wr_master', kind: 'wr_kind', step: 'wr_step', cart: 'wr_cart',
             notices: 'wr_notices', seen: 'wr_noticeSeen' };
-  var APP_VERSION = '1.4.3';         // 버전 규칙: 큰 변경.기능 추가.수정 (sw.js CACHE 와 같은 번호로)            // 화면 수정 시 sw.js 의 CACHE 버전과 함께 올리세요
+  var APP_VERSION = '1.4.6';         // 버전 규칙: 큰 변경.기능 추가.수정 (sw.js CACHE 와 같은 번호로)            // 화면 수정 시 sw.js 의 CACHE 버전과 함께 올리세요
   var KEEP_DAYS = 14;
   var MAX_SUGG = 40;
 
