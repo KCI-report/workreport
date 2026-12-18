@@ -399,7 +399,7 @@
   var DEMO = !URL_;
   var K = { user: 'wr_user', hist: 'wr_hist', master: 'wr_master', kind: 'wr_kind', step: 'wr_step', cart: 'wr_cart',
             notices: 'wr_notices', seen: 'wr_noticeSeen' };
-  var APP_VERSION = '1.3.4';         // 버전 규칙: 큰 변경.기능 추가.수정 (sw.js CACHE 와 같은 번호로)            // 화면 수정 시 sw.js 의 CACHE 버전과 함께 올리세요
+  var APP_VERSION = '1.4.0';         // 버전 규칙: 큰 변경.기능 추가.수정 (sw.js CACHE 와 같은 번호로)            // 화면 수정 시 sw.js 의 CACHE 버전과 함께 올리세요
   var KEEP_DAYS = 14;
   var MAX_SUGG = 40;
 
@@ -447,7 +447,10 @@
       try { return JSON.parse(t); } catch (e) { var err = new Error(SERVER_ERR); err.server = true; throw err; }
     });
   }
+  // 이 기기 고유 번호(같은 사원번호를 다른 기기에서 쓰는지 확인용)
+  var DEVICE = (function () { var d = load('wr_dev', ''); if (!d) { d = Date.now().toString(36) + Math.random().toString(36).slice(2, 10); save('wr_dev', d); } return d; })();
   function apiPost(body) {
+    if (body && !body.dev) body.dev = DEVICE;
     return fetch(URL_, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -645,6 +648,7 @@
       return apiPost({ action: 'login', name: name, emp: emp, appVer: APP_VERSION, confirmRequest: confirmRequest });
     };
     login(false).then(function (res) {
+      if (res && res.ok) warnOtherDevice(res.otherDevice);
       // 등록되지 않은 사원번호: 오타로 잘못 신청하지 않도록 한 번 더 확인
       if (res.needConfirm) {
         var okGo = window.confirm('등록되지 않은 사원번호입니다.\n\n이름: ' + name + '\n사원번호: ' + emp +
@@ -876,7 +880,15 @@
   var BATCH = 50;
   var syncing = false;
 
+  // 다른 기기에서 같은 사원번호가 쓰이면 경고 (한 번만)
+  var devWarned = false;
+  function warnOtherDevice(other) {
+    if (!other || devWarned) return;
+    devWarned = true;
+    toast('※ 이 사원번호가 다른 기기에서도 쓰이고 있습니다' + (other.at ? ' (최근 ' + other.at + ')' : '') + '. 본인 번호가 맞는지 확인하세요.');
+  }
   function markResult(h, op, res) {
+    if (res.dupContent) { h.status = 'dupask'; h.error = ''; return; }   // 같은 실적 → 확인 후 저장
     if (res.ok) {
       h.status = 'sent'; h.error = '';
       if (op === 'add') h.synced = true;
@@ -908,6 +920,7 @@
             .then(function (res) {
               if (res.ok && !res.results) res = { ok: false, error: OLD_SERVER };
               if (!res.ok) { chunk.forEach(function (h) { markResult(h, 'add', res); }); return; }
+              warnOtherDevice(res.otherDevice);
               var byId = {};
               res.results.forEach(function (x) { byId[x.id] = x; });
               chunk.forEach(function (h) { markResult(h, 'add', byId[h.record.id] || { ok: false, error: '응답 누락' }); });
@@ -931,7 +944,17 @@
           .then(function () { save(K.hist, hist); renderHistory(); });
       });
     });
-    return chain.then(function () { syncing = false; clearStatCache(); }, function () { syncing = false; });
+    return chain.then(function () { syncing = false; clearStatCache(); askDup(); }, function () { syncing = false; });
+  }
+
+  // 서버가 '같은 실적이 이미 있다'고 한 건 → 사용자에게 묻고, 확인하면 force로 다시 저장
+  function askDup() {
+    var list = hist.filter(function (h) { return h.status === 'dupask'; });
+    if (!list.length) return;
+    var lines = list.map(function (h) { var r = h.record; return '· ' + r.itemCode + ' / ' + r.step + ' / 생산 ' + r.qty + (r.defect ? ' · 불량 ' + r.defect : ''); }).join('\n');
+    var go = window.confirm('이미 같은 실적(날짜·품목·공정·수량)이 저장돼 있습니다:\n\n' + lines + '\n\n그래도 저장할까요?');
+    if (go) { list.forEach(function (h) { h.record.force = true; h.status = 'pending'; }); save(K.hist, hist); renderHistory(); syncPending(); }
+    else { hist = hist.filter(function (h) { return list.indexOf(h) < 0; }); save(K.hist, hist); renderHistory(); toast('저장하지 않았습니다.'); }
   }
 
   // ---------- 내 기록 불러오기 (서버에서 본인 사원번호 기록만) ----------
