@@ -371,6 +371,28 @@
   /* 수정·삭제·허용 버튼 열은 표를 옆으로 밀어도 오른쪽에 고정 */
   #grid td.act { position:sticky; right:0; background:#fff; box-shadow:-1px 0 0 var(--line); }
   #grid:has(td.act) thead th:last-child { position:sticky; right:0; z-index:2; box-shadow:-1px 0 0 var(--line); }
+  /* 서버 용량(1.17.0) */
+  .cap-box { border:1px solid var(--line); background:#fff; padding:16px; margin-bottom:18px; border-radius:8px; }
+  .cap-line { display:flex; justify-content:space-between; align-items:baseline; font-size:14px; margin-bottom:6px; }
+  .cap-line b { font-weight:700; }
+  .cap-bar { height:12px; background:#edf0f3; border:1px solid var(--line); border-radius:4px; margin:4px 0 6px; overflow:hidden; }
+  .cap-bar > span { display:block; height:100%; background:#3a8f4f; }
+  .cap-bar.warn > span { background:#e0a100; }
+  .cap-bar.danger > span { background:var(--err); }
+  .cap-at { font-size:12px; color:var(--sub); }
+  .cap-at a { color:var(--acc); }
+  .cap-warn { border:1px solid #e7c9a0; background:#fdf6ec; padding:8px 10px; margin-top:10px; font-size:13px; color:#8a5a00; border-radius:6px; }
+  .cap-warn.danger { border-color:#e3b0a8; background:#fbecea; color:var(--err); }
+  .cap-sec { border-top:1px solid var(--line); padding-top:16px; margin-top:6px; }
+  .cap-sec h3 { font-size:15px; font-weight:700; margin:0 0 4px; }
+  .cap-row { display:flex; align-items:end; gap:10px; flex-wrap:wrap; margin-top:8px; }
+  .cap-row label { font-size:13px; color:var(--sub); display:flex; flex-direction:column; gap:3px; }
+  .cap-row input { padding:7px 8px; border:1px solid var(--line); border-radius:6px; font-size:14px; }
+  .btn.danger { background:var(--err); color:#fff; }
+  .cap-msg { font-size:13px; margin-top:8px; }
+  .cap-msg.err { color:var(--err); }
+  .cap-msg.ok { color:var(--ok); }
+  .cap-msg a { color:var(--acc); }
 </style>
 </head>
 <body>
@@ -479,6 +501,28 @@
       <div class="grid-wrap"><table id="grid"></table></div>
       <button class="btn ghost more hidden" type="button" id="btnMore">더 보기</button>
       </div>
+      <div class="hidden" id="capacityView">
+        <div class="cap-box" id="capUsage"><div class="stk-none">용량 확인 중…</div></div>
+        <div class="cap-sec">
+          <h3>엑셀로 백업</h3>
+          <p class="set-help">기간을 골라 작업일보를 엑셀 파일로 내려(드라이브에 저장)받습니다. 시트는 그대로 둡니다.</p>
+          <div class="cap-row">
+            <label>시작 <input type="date" id="bkFrom"></label>
+            <label>종료 <input type="date" id="bkTo"></label>
+            <button type="button" class="btn" id="bkGo">엑셀로 백업</button>
+          </div>
+          <div class="cap-msg" id="bkMsg"></div>
+        </div>
+        <div class="cap-sec">
+          <h3>오래된 데이터 삭제 (보관)</h3>
+          <p class="set-help">기준 연도 이전 자료를 보관 파일(드라이브)로 옮긴 뒤, 저장이 확인되면 시트에서 지웁니다. 백업이 먼저 되므로 자료가 사라지지 않습니다.</p>
+          <div class="cap-row">
+            <label>기준 연도 <input type="number" id="arYear" style="width:90px"> 년 이전</label>
+            <button type="button" class="btn danger" id="arGo">보관 후 삭제</button>
+          </div>
+          <div class="cap-msg" id="arMsg"></div>
+        </div>
+      </div>
       <div class="hidden" id="settingsView">
         <p class="set-help">왼쪽 손잡이를 잡아 끌어 순서를 바꾸고, "표시"를 꺼서 메뉴를 숨길 수 있습니다. 바꾼 뒤 저장을 누르세요. 이 설정은 관리자 페이지 전체(폰·PC)에 함께 적용됩니다.</p>
         <ul id="setList" class="set-list"></ul>
@@ -492,7 +536,7 @@
 <script>
 (function () {
   'use strict';
-  var ADMIN_VERSION = '1.16.0';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
+  var ADMIN_VERSION = '1.17.0';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
   var SCRIPT_URL = (window.APP_CONFIG && window.APP_CONFIG.SCRIPT_URL) || '';
   var KEY = 'wr_admin_key';
   var PAGE = 300;
@@ -578,7 +622,7 @@
 
   // ---------- 화면 전환 ----------
   var view = location.hash === '#stock' ? 'stock' : 'records';   // admin.html#stock 으로 열면 재고 조회부터
-  var TITLES = { records: '실적 조회', edit: '실적 수정·삭제', summary: '집계', workers: '작업자', history: '변경 이력', stock: '품목·재고 조회', master: '품목 업데이트' };
+  var TITLES = { records: '실적 조회', edit: '실적 수정·삭제', summary: '집계', workers: '작업자', history: '변경 이력', stock: '품목·재고 조회', master: '품목 업데이트', capacity: '서버 용량' };
   var SHOW = {
     records: ['fPeriod', 'fStep', 'fItem', 'fWorker', 'fBad'],
     edit: ['fPeriod', 'fStep', 'fItem', 'fWorker', 'fBad'],
@@ -594,7 +638,8 @@
     { v: 'stock', label: '품목·재고 조회', icon: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM12 12l8-4.5M12 12v9M12 12L4 7.5"/>' },
     { v: 'workers', label: '작업자', icon: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.5a3.5 3.5 0 010 7M21.5 20c0-2.8-1.6-4.8-4-5.6"/>' },
     { v: 'master', label: '품목 업데이트', icon: '<path d="M14 3H6v18h12V7l-4-4zM14 3v4h4M12 17v-6M9.5 13.5L12 11l2.5 2.5"/>' },
-    { v: 'history', label: '변경 이력', icon: '<path d="M3.5 12a8.5 8.5 0 102.5-6M3.5 4v4h4M12 8v4l3 2"/>' }
+    { v: 'history', label: '변경 이력', icon: '<path d="M3.5 12a8.5 8.5 0 102.5-6M3.5 4v4h4M12 8v4l3 2"/>' },
+    { v: 'capacity', label: '서버 용량', icon: '<path d="M4 6h16v5H4zM4 13h16v5H4zM7.5 8.5h.01M7.5 15.5h.01"/>' }
   ];
   var MENU = {}; MENU_ALL.forEach(function (m) { MENU[m.v] = m; });
   var menuCfg = MENU_ALL.map(function (m) { return { v: m.v, hide: false }; });   // 기본: 전체 표시, 기본 순서
@@ -690,18 +735,79 @@
     dragLi = null;
   }
   function setMsg(t, err) { var m = $('setMsg'); m.textContent = t; m.classList.toggle('err', !!err); }
+
+  // ---------- 서버 용량 (1.17.0) ----------
+  function pctTxt(r) { return (r * 100).toFixed(1) + '%'; }
+  function gbTxt(b) { return (b / 1073741824).toFixed(2); }
+  function capBar(rate, warn, danger) {
+    var cls = rate >= (danger || 0.95) ? 'danger' : rate >= (warn || 0.8) ? 'warn' : '';
+    var w = Math.min(100, Math.max(1, Math.round(rate * 100)));
+    return '<div class="cap-bar ' + cls + '"><span style="width:' + w + '%"></span></div>';
+  }
+  function openCapacity() {
+    var today = kst();
+    $('bkFrom').value = today.slice(0, 8) + '01'; $('bkTo').value = today;
+    $('arYear').value = Number(today.slice(0, 4));
+    $('bkMsg').textContent = ''; $('arMsg').textContent = '';
+    loadUsage();
+  }
+  function loadUsage() {
+    $('capUsage').innerHTML = '<div class="stk-none">용량 확인 중… (드라이브 조회로 몇 초 걸릴 수 있습니다)</div>';
+    api('capacity').then(function (c) {
+      if (!c || !c.ok) { $('capUsage').innerHTML = '<div class="cap-msg err">용량을 확인하지 못했습니다' + (c && c.error ? ': ' + c.error : '') + '</div>'; return; }
+      var h = '';
+      h += '<div class="cap-line"><span>작업일보 시트</span><b>' + pctTxt(c.cellRate) + '</b></div>' + capBar(c.cellRate, c.warn, c.danger);
+      h += '<div class="cap-at">' + fmt(c.cells) + ' / 2,000만 칸 · 작업일보 ' + fmt(c.rows) + '건</div>';
+      if (c.driveRate != null) {
+        h += '<div class="cap-line" style="margin-top:14px"><span>구글 드라이브</span><b>' + pctTxt(c.driveRate) + '</b></div>' + capBar(c.driveRate, c.warn, c.danger);
+        h += '<div class="cap-at">' + gbTxt(c.driveUsed) + ' / ' + gbTxt(c.driveLimit) + ' GB</div>';
+      }
+      (c.warnings || []).forEach(function (w) {
+        h += '<div class="cap-warn' + (w.level === '\uc704\ud5d8' ? ' danger' : '') + '">[' + w.level + '] ' + w.text + '</div>';
+      });
+      h += '<div class="cap-at" style="margin-top:12px">확인 시각 ' + c.at + ' · <a href="#" id="capReload">다시 확인</a></div>';
+      $('capUsage').innerHTML = h;
+      var rl = $('capReload'); if (rl) rl.addEventListener('click', function (e) { e.preventDefault(); loadUsage(); });
+    }, function () { $('capUsage').innerHTML = '<div class="cap-msg err">서버에 연결할 수 없습니다.</div>'; });
+  }
+  $('bkGo').addEventListener('click', function () {
+    var from = $('bkFrom').value, to = $('bkTo').value, m = $('bkMsg');
+    if (!from || !to) { m.className = 'cap-msg err'; m.textContent = '기간을 입력하세요.'; return; }
+    $('bkGo').disabled = true; m.className = 'cap-msg'; m.textContent = '백업 중…';
+    api('backup', { from: from, to: to }).then(function (r) {
+      $('bkGo').disabled = false;
+      if (r && r.ok) { m.className = 'cap-msg ok'; m.innerHTML = r.count + '건 백업 완료: <a href="' + r.url + '" target="_blank" rel="noopener">' + r.name + '</a>'; }
+      else { m.className = 'cap-msg err'; m.textContent = (r && r.error) || '백업하지 못했습니다.'; }
+    }, function () { $('bkGo').disabled = false; m.className = 'cap-msg err'; m.textContent = '서버에 연결할 수 없습니다.'; });
+  });
+  $('arGo').addEventListener('click', function () {
+    var year = Number($('arYear').value), m = $('arMsg');
+    if (!year) { m.className = 'cap-msg err'; m.textContent = '기준 연도를 입력하세요.'; return; }
+    if (!window.confirm(year + '년 이전 작업일보를 보관 파일로 옮긴 뒤 시트에서 지웁니다.\n(백업이 먼저 되고, 저장이 확인되면 지웁니다)\n\n진행할까요?')) return;
+    $('arGo').disabled = true; m.className = 'cap-msg'; m.textContent = '보관·삭제 중… (자료가 많으면 시간이 걸립니다)';
+    api('archive', { year: year }).then(function (r) {
+      $('arGo').disabled = false;
+      if (r && r.ok) {
+        m.className = 'cap-msg ok';
+        m.textContent = r.moved ? (r.moved + '건을 보관하고 시트에서 지웠습니다. ' + (r.detail || []).join(' / ')) : '옮길 자료가 없습니다 (' + year + '년 이전 기록 없음).';
+        loadUsage();
+      } else { m.className = 'cap-msg err'; m.textContent = (r && r.error) || '처리하지 못했습니다.'; }
+    }, function () { $('arGo').disabled = false; m.className = 'cap-msg err'; m.textContent = '서버 연결이 끊겼습니다. 자료가 많아 시간이 걸리면 실제로는 처리됐을 수 있으니, 다시 확인 후 중복 실행하지 마세요.'; });
+  });
   function setView(v) {
     view = v;
     $('btnSettings').classList.toggle('on', v === 'settings');
     Array.prototype.forEach.call($('menu').querySelectorAll('button'), function (b) { b.classList.toggle('on', b.getAttribute('data-v') === v); });
     $('viewTitle').textContent = v === 'settings' ? '메뉴 설정' : TITLES[v];
-    var isS = v === 'stock', isM = v === 'master', isSet = v === 'settings';
+    var isS = v === 'stock', isM = v === 'master', isSet = v === 'settings', isCap = v === 'capacity';
     $('stockView').classList.toggle('hidden', !isS);
     $('masterView').classList.toggle('hidden', !isM);
     $('settingsView').classList.toggle('hidden', !isSet);
-    $('stdView').classList.toggle('hidden', isS || isM || isSet);
+    $('capacityView').classList.toggle('hidden', !isCap);
+    $('stdView').classList.toggle('hidden', isS || isM || isSet || isCap);
     try { history.replaceState(null, '', isS ? '#stock' : location.pathname + location.search); } catch (e) {}
     if (isSet) { openSettings(); return; }
+    if (isCap) { openCapacity(); return; }
     if (isS) { stockOpen(); return; }
     if (isM) { openMaster(); return; }
     ['fPeriod', 'fStep', 'fItem', 'fWorker', 'fBad', 'fGroup', 'fStatus'].forEach(function (id) {
