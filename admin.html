@@ -536,7 +536,7 @@
 <script>
 (function () {
   'use strict';
-  var ADMIN_VERSION = '1.17.0';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
+  var ADMIN_VERSION = '1.18.0';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
   var SCRIPT_URL = (window.APP_CONFIG && window.APP_CONFIG.SCRIPT_URL) || '';
   var KEY = 'wr_admin_key';
   var PAGE = 300;
@@ -1411,7 +1411,7 @@
   // ---------- 품목 업데이트 (전모델 구성 LIST 파일 끌어놓기) ----------
   // .xlsb 읽기용 SheetJS(Apache-2.0). GitHub에 같이 올린 파일을 처음 쓸 때만 불러오고, 없으면 공식 배포 주소에서
   var XLSX_URLS = ['xlsx.full.min.js', 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'];
-  var MASTER_HEADS = ['양산 모델', 'SMT반제품', '제품군', '고객향', '모델 규격'];
+  var MASTER_HEADS = ['양산 모델', 'SMT반제품', '제품군', '고객향', '모델 규격', '수삽_완료'];
   var mData = null, mDisc = [], mFileName = '', mCurrent = null;
 
   function mStatus(t, cls) { var m = $('mStatus'); m.textContent = t || ''; m.className = 'mstatus ' + (cls || ''); }
@@ -1460,12 +1460,12 @@
         var h = rows[hr].map(cellText);
         if (h.indexOf('양산 모델') < 0 || h.indexOf('SMT반제품') < 0) continue;
         var idx = MASTER_HEADS.map(function (n) { return h.indexOf(n); });
-        var miss = MASTER_HEADS.filter(function (n, i) { return idx[i] < 0; });
+        var miss = MASTER_HEADS.filter(function (n, i) { return idx[i] < 0 && n !== '수삽_완료'; });  // 수삽_완료(반제품)는 없어도 됨
         if (miss.length) throw new Error("'" + order[k] + "' 시트에 머리글 " + miss.join(', ') + " 이(가) 없습니다.");
         var title = rows.slice(0, hr).map(function (r) { return r.map(cellText).filter(function (x) { return x; }).join(' '); }).join(' ');
         var out = [[title, '', '', '', ''], MASTER_HEADS.slice()];
         for (var i = hr + 1; i < rows.length; i++) {
-          var v = idx.map(function (j) { return cellText(rows[i][j]); });
+          var v = idx.map(function (j) { return j < 0 ? '' : cellText(rows[i][j]); });
           if (v.some(function (x) { return x; })) out.push(v);
         }
         return { sheet: order[k], data: out, rows: out.length - 2, disc: extractDisc(X, wb) };
@@ -1475,7 +1475,7 @@
   }
   // 단종모델 시트 (품목 및 재고 조회의 파생 모델 표시용): [모델, SMT반제품, 제품군, 모델 규격, 구분]
   function extractDisc(X, wb) {
-    var heads = ['양산 모델', 'SMT반제품', '제품군', '모델 규격', '구분'], out = [];
+    var heads = ['양산 모델', 'SMT반제품', '제품군', '모델 규격', '구분', '수삽_완료'], out = [];
     wb.SheetNames.filter(function (n) { return n.indexOf('단종') >= 0; }).forEach(function (sn) {
       var rows = X.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: '' });
       for (var hr = 0; hr < Math.min(rows.length, 20); hr++) {
@@ -1721,12 +1721,14 @@
   function U(v) { return String(v == null ? '' : v).toUpperCase().trim(); }
   function relIndex() {
     if (REL) return REL;
-    var byModel = {}, bySmt = {}, stock = {}, info = {};
+    var byModel = {}, bySmt = {}, byHalf = {}, stock = {}, info = {};
     (STK.rel || []).forEach(function (r) {
       var m = U(r[0]); if (!m) return;
       var smts = String(r[1] || '').split(/[,\s]+/).filter(function (x) { return x; }).map(U);
-      byModel[m] = { code: r[0], smts: smts, group: r[2], spec: r[3], st: r[4] || '양산', gb: r[5] || '' };
+      byModel[m] = { code: r[0], smts: smts, group: r[2], spec: r[3], st: r[4] || '양산', gb: r[5] || '', half: r[6] || '' };
       smts.forEach(function (x) { (bySmt[x] = bySmt[x] || []).push(m); });
+      var hf = U(r[6] || '');                                   // 반제품(수삽 완료) → 이 반제품을 쓰는 모델
+      if (hf && hf !== m && smts.indexOf(hf) < 0) (byHalf[hf] = byHalf[hf] || []).push(m);
     });
     (STK.rows || []).forEach(function (r) {
       var c = U(r[2]);
@@ -1735,7 +1737,7 @@
     });
     var diff = {};                                   // 1.16.0: 마지막 업데이트에서 바뀐 [품목|창고]
     (STK.diff || []).forEach(function (r) { diff[U(r[2]) + '|' + String(r[0])] = r; });
-    REL = { byModel: byModel, bySmt: bySmt, stock: stock, diff: diff };
+    REL = { byModel: byModel, bySmt: bySmt, byHalf: byHalf, stock: stock, diff: diff };
     return REL;
   }
   function itemName(c) {
@@ -1810,11 +1812,25 @@
     hd.appendChild(r1);
     if (inf.spec) hd.appendChild(el('div', 'spec', '규격  ' + inf.spec));
     card.appendChild(hd);
-    // 파생 관계: 모델 → SMT반제품 / SMT반제품 → 이 반제품을 쓰는 모델 (양산 먼저, 단종 뒤)
+    // 파생 관계: 모델 → 반제품 → SMT반제품 / SMT반제품 → 이 반제품을 쓰는 모델 (양산 먼저, 단종 뒤)
+    var halfC = m ? U(m.half || '') : '';
+    if (halfC && (halfC === U(m.code) || m.smts.indexOf(halfC) >= 0)) halfC = '';   // 본인·SMT와 같으면 중간 반제품 아님
+    if (halfC) {
+      var b0 = el('div', 'stk-rel'); b0.appendChild(el('h4', '', '반제품'));
+      b0.appendChild(relButton(halfC));
+      card.appendChild(b0);
+    }
     if (m && m.smts.length) {
       var b1 = el('div', 'stk-rel'); b1.appendChild(el('h4', '', 'SMT반제품'));
       m.smts.forEach(function (x) { b1.appendChild(relButton(x)); });
       card.appendChild(b1);
+    }
+    var usedByHalf = R.byHalf[c] || [];                                            // 이 코드를 반제품으로 쓰는 모델
+    if (usedByHalf.length) {
+      var bh = el('div', 'stk-rel');
+      bh.appendChild(el('h4', '', '이 반제품을 쓰는 모델 ' + usedByHalf.length + '개'));
+      usedByHalf.slice().sort().forEach(function (x) { bh.appendChild(relButton(x, x === c)); });
+      card.appendChild(bh);
     }
     if (kids.length) {
       var list = kids.slice().sort(function (a, b) {
