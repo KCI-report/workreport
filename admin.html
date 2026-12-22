@@ -536,7 +536,7 @@
 <script>
 (function () {
   'use strict';
-  var ADMIN_VERSION = '1.18.0';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
+  var ADMIN_VERSION = '1.18.1';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
   var SCRIPT_URL = (window.APP_CONFIG && window.APP_CONFIG.SCRIPT_URL) || '';
   var KEY = 'wr_admin_key';
   var PAGE = 300;
@@ -1553,6 +1553,7 @@
           loading(false);
           if (!res.ok) { ok.disabled = false; mStatus(res.error, 'err'); return; }
           showCurrent(res.current); mData = null;
+          STK = null; REL = null; try { localStorage.removeItem(STK_KEY); } catch (e) {}   // 품목 업데이트 후 모델관계(반제품 등) 캐시 비우기 → 재고 조회 시 새로 받음
           mStatus('적용했습니다. 작업자 앱에는 다음 실행 때 새 목록이 반영됩니다.', 'ok');
           drawPreview(res.applied, true);
         });
