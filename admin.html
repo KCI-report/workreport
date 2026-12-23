@@ -184,6 +184,13 @@
   .tag-disc { font-size:11px; font-weight:700; color:#9b2c2c; background:#fff5f5; border:1px solid #feb2b2; border-radius:4px; padding:0 5px; white-space:nowrap; }
   .tag-self { font-size:11px; color:var(--sub); }
   .stk-none { padding:12px 14px; color:var(--sub); font-size:13px; }
+  .stk-incoming { display:flex; align-items:center; gap:10px; padding:11px 14px; border-bottom:1px solid var(--line); background:var(--sel); }
+  .stk-incoming .lb { font-size:13px; font-weight:700; color:var(--acc); }
+  .stk-incoming .val { font-size:17px; font-weight:800; color:var(--acc); font-variant-numeric:tabular-nums; }
+  .stk-incoming .ds { font-size:12px; color:#3f5b86; margin-left:auto; text-align:right; }
+  .stk-incoming .new-tag { font-size:11px; font-weight:800; color:#fff; background:var(--acc); border-radius:4px; padding:1px 6px; }
+  table.stkt th.inq, table.stkt td.inq { color:var(--acc); background:#f2f7fe; font-weight:700; }
+  table.stkt td.inq.zero { color:#a0aec0; font-weight:400; }
   .stk-note { color:var(--sub); font-size:13px; margin:8px 2px; }
   .stk-back { margin-bottom:10px; }
   @media (max-width: 480px) {
@@ -536,7 +543,7 @@
 <script>
 (function () {
   'use strict';
-  var ADMIN_VERSION = '1.18.1';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
+  var ADMIN_VERSION = '1.19.0';      // 관리자 페이지 버전 (admin.html 을 바꿀 때마다 올림, 규칙: 큰 변경.기능 추가.수정)
   var SCRIPT_URL = (window.APP_CONFIG && window.APP_CONFIG.SCRIPT_URL) || '';
   var KEY = 'wr_admin_key';
   var PAGE = 300;
@@ -1733,8 +1740,8 @@
     });
     (STK.rows || []).forEach(function (r) {
       var c = U(r[2]);
-      var x = stock[c] || (stock[c] = { code: r[2], name: r[3], unit: r[4], spec: r[5], rows: [], good: 0 });
-      x.rows.push(r); x.good += Number(r[6]) || 0;
+      var x = stock[c] || (stock[c] = { code: r[2], name: r[3], unit: r[4], spec: r[5], rows: [], good: 0, incoming: 0 });
+      x.rows.push(r); x.good += Number(r[6]) || 0; x.incoming += Number(r[9]) || 0;
     });
     var diff = {};                                   // 1.16.0: 마지막 업데이트에서 바뀐 [품목|창고]
     (STK.diff || []).forEach(function (r) { diff[U(r[2]) + '|' + String(r[0])] = r; });
@@ -1844,18 +1851,27 @@
       list.forEach(function (x) { b2.appendChild(relButton(x, x === c)); });
       card.appendChild(b2);
     }
+    var inSum = s ? (s.incoming || 0) : 0;                 // 입고예정 합계 (제조오더로 들어올 수량)
+    if (inSum > 0) {
+      var inc = el('div', 'stk-incoming');
+      inc.appendChild(el('span', 'new-tag', 'NEW'));
+      inc.appendChild(el('span', 'lb', '입고예정'));
+      inc.appendChild(el('span', 'val', fmt(inSum)));
+      inc.appendChild(el('span', 'ds', '제조오더로 들어올 예정 수량' + (s && s.good >= 0 ? ' · 양품재고 ' + fmt(s.good) : '')));
+      card.appendChild(inc);
+    }
     var dm = R.diff || {}, dinfo = STK.dinfo;
     var wh = {}, ord = [];
     (s ? s.rows : []).forEach(function (r) {
       var k = String(r[0]);
-      if (!wh[k]) { wh[k] = [k, r[1], 0, 0]; ord.push(k); }
-      wh[k][2] += Number(r[6]) || 0; wh[k][3] += Number(r[7]) || 0;
+      if (!wh[k]) { wh[k] = [k, r[1], 0, 0, 0]; ord.push(k); }
+      wh[k][2] += Number(r[6]) || 0; wh[k][3] += Number(r[7]) || 0; wh[k][4] += Number(r[9]) || 0;
     });
     Object.keys(dm).forEach(function (k) {             // 이번 업데이트에서 0이 된 창고도 표시
       var d = dm[k];
       if (U(d[2]) !== c || d[5] || d[6]) return;
       var w = String(d[0]);
-      if (!wh[w]) { wh[w] = [w, d[1], 0, 0]; ord.push(w); }
+      if (!wh[w]) { wh[w] = [w, d[1], 0, 0, 0]; ord.push(w); }
     });
     if (!ord.length) {
       card.appendChild(el('div', 'stk-none', '재고 없음 (수집 자료에 양품·불량 재고가 없습니다)'));
@@ -1864,10 +1880,13 @@
       return;
     }
     var rows = ord.sort().map(function (k) { return wh[k]; });
+    var anyIn = rows.some(function (r) { return (Number(r[4]) || 0) > 0; });   // 입고예정 열은 값이 있을 때만 표시
     var t = el('table', 'stkt'), tr = el('tr');
-    [['창고', 'wh'], ['창고명', ''], ['양품재고', 'num'], ['불량재고', 'num']].forEach(function (h) { tr.appendChild(el('th', h[1], h[0])); });
+    var ths = [['창고', 'wh'], ['창고명', ''], ['양품재고', 'num'], ['불량재고', 'num']];
+    if (anyIn) ths.push(['입고예정', 'num inq']);
+    ths.forEach(function (h) { tr.appendChild(el('th', h[1], h[0])); });
     var thead = el('thead'); thead.appendChild(tr); t.appendChild(thead);
-    var tb = el('tbody'), sum = [0, 0], osum = [0, 0], changed = false;
+    var tb = el('tbody'), sum = [0, 0], osum = [0, 0], inTot = 0, changed = false;
     var numCell = function (v, o, extra) {               // 바뀐 숫자는 색칠 (늘어남 파랑 · 줄어듦 주황), 누르면 이전 값
       var td = el('td', 'num' + extra, fmt(v));
       if (o !== v) {
@@ -1888,10 +1907,12 @@
         sum[k] += v; osum[k] += o;
         row.appendChild(numCell(v, o, v === 0 ? ' zero' : (i === 3 ? ' badq' : '')));
       });
+      if (anyIn) { var iv = Number(r[4]) || 0; inTot += iv; row.appendChild(el('td', 'num inq' + (iv === 0 ? ' zero' : ''), fmt(iv))); }
       tb.appendChild(row);
     });
     var tot = el('tr', 'total'); tot.appendChild(el('td', 'wh', '')); tot.appendChild(el('td', '', '합계'));
     sum.forEach(function (v, k) { tot.appendChild(numCell(v, osum[k], '')); });
+    if (anyIn) tot.appendChild(el('td', 'num inq', fmt(inTot)));
     tb.appendChild(tot); t.appendChild(tb); card.appendChild(t); out.appendChild(card);
     if (changed && dinfo && dinfo.at) {
       var lg = el('div', 'stk-note stk-chg');
